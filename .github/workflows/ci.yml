@@ -1,0 +1,50 @@
+name: BandTime CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  database-and-rls-tests:
+    name: Supabase Migrations & pgTAP RLS Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase stack
+        run: supabase start
+
+      - name: Verify migrations and seed fixtures
+        run: supabase db reset
+
+      - name: Run pgTAP RLS and RBAC security tests
+        run: supabase test db
+
+  mobile-typecheck-and-tests:
+    name: Mobile TypeScript & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install mobile dependencies
+        run: npm --prefix apps/mobile ci || npm --prefix apps/mobile install
+
+      - name: TypeScript strict check
+        run: npm run mobile:typecheck
+
+      - name: Run Vitest unit and isolation suite
+        run: npm run mobile:test

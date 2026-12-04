@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "BandTime",
+    "slug": "bandtime",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "bandtime",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.bandtime.app",
+      "usesAppleSignIn": true
+    },
+    "android": {
+      "package": "com.bandtime.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1E1B2E"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

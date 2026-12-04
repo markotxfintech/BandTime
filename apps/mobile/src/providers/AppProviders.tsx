@@ -1,0 +1,202 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'react-native';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import type { Session, User } from '@supabase/supabase-js';
+import { darkColors, lightColors, type ThemeColors } from '@/theme/tokens';
+import { supabase } from '@/lib/supabase';
+import { fetchMyActiveBands, fetchUserPreferences } from '@/api/phase1';
+import { purgeAllUserCaches, purgeBandCache, queryKeys } from '@/lib/queryKeys';
+import type { BandMembershipSummary, ThemePref } from '@/types/database';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      retry: 2,
+    },
+  },
+});
+
+interface ThemeContextValue {
+  mode: 'dark' | 'light';
+  preference: ThemePref;
+  setPreference: (pref: ThemePref) => void;
+  colors: ThemeColors;
+}
+
+const ThemeContext = createContext<ThemeContextValue>({
+  mode: 'dark',
+  preference: 'dark',
+  setPreference: () => {},
+  colors: darkColors,
+});
+
+interface BandContextValue {
+  session: Session | null;
+  user: User | null;
+  authLoading: boolean;
+  bands: BandMembershipSummary[];
+  bandsLoading: boolean;
+  activeBandId: string | null;
+  activeBand: BandMembershipSummary | null;
+  selectBand: (bandId: string | null) => Promise<void>;
+  handleBandRevoked: (bandId: string) => void;
+  signOut: () => Promise<void>;
+}
+
+const BandContext = createContext<BandContextValue>({
+  session: null,
+  user: null,
+  authLoading: true,
+  bands: [],
+  bandsLoading: false,
+  activeBandId: null,
+  activeBand: null,
+  selectBand: async () => {},
+  handleBandRevoked: () => {},
+  signOut: async () => {},
+});
+
+function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
+  const systemScheme = useColorScheme();
+  const [themePref, setThemePref] = useState<ThemePref>('dark');
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [activeBandId, setActiveBandId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (!nextSession) {
+        setActiveBandId(null);
+        purgeAllUserCaches(queryClient);
+      }
+    });
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const userId = session?.user?.id ?? null;
+
+  const { data: prefs } = useQuery({
+    queryKey: userId ? queryKeys.preferences(userId) : ['anon', 'preferences'],
+    queryFn: () => fetchUserPreferences(userId!),
+    enabled: Boolean(userId),
+  });
+
+  const { data: bands = [], isLoading: bandsLoading } = useQuery({
+    queryKey: userId ? queryKeys.bands(userId) : ['anon', 'bands'],
+    queryFn: () => fetchMyActiveBands(userId!),
+    enabled: Boolean(userId),
+  });
+
+  useEffect(() => {
+    if (prefs?.theme) setThemePref(prefs.theme);
+  }, [prefs?.theme]);
+
+  // Restore remembered active_band_id across sessions & devices (AC-03, AC-24)
+  useEffect(() => {
+    if (!bands.length) {
+      setActiveBandId(null);
+      return;
+    }
+    const preferredValid =
+      prefs?.active_band_id && bands.some((b) => b.band_id === prefs.active_band_id)
+        ? prefs.active_band_id
+        : null;
+    setActiveBandId((curr) => {
+      if (curr && bands.some((b) => b.band_id === curr)) return curr;
+      return preferredValid ?? bands[0]?.band_id ?? null;
+    });
+  }, [bands, prefs?.active_band_id]);
+
+  const selectBand = async (bandId: string | null) => {
+    setActiveBandId(bandId);
+    if (userId) {
+      await supabase
+        .from('user_preferences')
+        .update({ active_band_id: bandId })
+        .eq('user_id', userId);
+    }
+  };
+
+  const handleBandRevoked = (revokedBandId: string) => {
+    if (!userId) return;
+    purgeBandCache(queryClient, userId, revokedBandId);
+    setActiveBandId((curr) => {
+      if (curr !== revokedBandId) return curr;
+      const next = bands.find((b) => b.band_id !== revokedBandId);
+      return next?.band_id ?? null;
+    });
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setActiveBandId(null);
+    purgeAllUserCaches(queryClient);
+  };
+
+  const resolvedMode: 'dark' | 'light' =
+    themePref === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : themePref;
+
+  const themeValue = useMemo<ThemeContextValue>(
+    () => ({
+      mode: resolvedMode,
+      preference: themePref,
+      setPreference: setThemePref,
+      colors: resolvedMode === 'light' ? lightColors : darkColors,
+    }),
+    [resolvedMode, themePref]
+  );
+
+  const activeBand = useMemo(
+    () => bands.find((b) => b.band_id === activeBandId) ?? null,
+    [bands, activeBandId]
+  );
+
+  const bandValue = useMemo<BandContextValue>(
+    () => ({
+      session,
+      user: session?.user ?? null,
+      authLoading,
+      bands,
+      bandsLoading,
+      activeBandId,
+      activeBand,
+      selectBand,
+      handleBandRevoked,
+      signOut,
+    }),
+    [session, authLoading, bands, bandsLoading, activeBandId, activeBand]
+  );
+
+  return (
+    <ThemeContext.Provider value={themeValue}>
+      <BandContext.Provider value={bandValue}>{children}</BandContext.Provider>
+    </ThemeContext.Provider>
+  );
+}
+
+export function AppProviders({ children }: { children: React.ReactNode }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthAndBandProvider>{children}</AuthAndBandProvider>
+    </QueryClientProvider>
+  );
+}
+
+export function useTheme() {
+  return useContext(ThemeContext);
+}
+
+export function useBandContext() {
+  return useContext(BandContext);
+}
