@@ -113,7 +113,7 @@ export async function fetchEventDetail(eventId: string): Promise<{
 
   const { data: participants, error: pErr } = await supabase
     .from('event_participants')
-    .select('*, profile:profiles(first_name, last_name, nickname)')
+    .select('*, profile:profiles!event_participants_user_id_fkey(first_name, last_name, nickname)')
     .eq('event_id', eventId)
     .order('is_required', { ascending: false });
   if (pErr) throw pErr;
@@ -135,6 +135,10 @@ export async function createBandEvent(params: {
   locationName?: string;
   locationAddress?: string;
   description?: string;
+  participantUserIds?: string[] | null;
+  departureCity?: string;
+  destinationCity?: string;
+  logisticsNotes?: string;
 }): Promise<BandEvent> {
   const { data, error } = await supabase.rpc('create_event', {
     p_band_id: params.bandId,
@@ -147,9 +151,31 @@ export async function createBandEvent(params: {
     p_location_name: params.locationName?.trim() || null,
     p_location_address: params.locationAddress?.trim() || null,
     p_description: params.description?.trim() || null,
+    p_participant_user_ids: params.participantUserIds ?? null,
   });
   if (error) throw error;
-  return data as BandEvent;
+  const created = data as BandEvent;
+
+  if (
+    params.departureCity?.trim() ||
+    params.destinationCity?.trim() ||
+    params.logisticsNotes?.trim()
+  ) {
+    const { data: updated, error: updErr } = await supabase
+      .from('events')
+      .update({
+        departure_city: params.departureCity?.trim() || null,
+        destination_city: params.destinationCity?.trim() || null,
+        logistics_notes: params.logisticsNotes?.trim() || null,
+      })
+      .eq('id', created.id)
+      .select('*')
+      .single();
+    if (updErr) throw updErr;
+    return updated as BandEvent;
+  }
+
+  return created;
 }
 
 export async function confirmBandEvent(eventId: string): Promise<BandEvent> {
@@ -228,6 +254,61 @@ export async function reviewEventProposal(
   });
   if (error) throw error;
   return data as EventProposal;
+}
+
+export async function approveProposalAsPoll(
+  proposal: EventProposal,
+  reviewerId: string
+): Promise<Poll> {
+  const startLabel = new Date(proposal.proposed_start_at).toLocaleDateString([], {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+  const startTime = new Date(proposal.proposed_start_at).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const endTime = new Date(proposal.proposed_end_at).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const poll = await createPollWithOptions({
+    bandId: proposal.band_id,
+    createdBy: reviewerId,
+    title: proposal.title,
+    description: proposal.notes ?? undefined,
+    pollType: 'date_time',
+    votingMode: 'availability',
+    resultsVisibility: 'live',
+    allowVoteChanges: true,
+    options: [
+      {
+        label: `${startLabel} • ${startTime}–${endTime}`,
+        startAt: proposal.proposed_start_at,
+        endAt: proposal.proposed_end_at,
+        timeZone: proposal.time_zone,
+        locationName: proposal.location_name,
+      },
+    ],
+    publishImmediately: true,
+  });
+
+  const { error: updErr } = await supabase
+    .from('event_proposals')
+    .update({
+      status: 'converted_to_poll',
+      resulting_poll_id: poll.id,
+      reviewed_by: reviewerId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', proposal.id);
+  if (updErr) throw updErr;
+
+  return poll;
 }
 
 // =========================================================================

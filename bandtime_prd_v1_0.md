@@ -40,6 +40,11 @@ AUTH: email/password, email verification, Google and Apple sign-in, forgot/reset
 
 Profile fields: first name*, last name*, email*, time zone* (automatic or selected), nickname, phone, address, city, country, photo, instruments. Asterisk means required. Contact data belongs to the user; visibility is configurable. Address is private by default.
 
+Personal documents (visas, border crossings & road trips): stored securely inside the user's profile and visible **only** to the member themselves and Band Owners/Admins of bands the member actively belongs to (never to regular bandmates). Only the member can create, edit, or delete their own documents; both the member and Band Admins can export/share individual documents or a complete travel packet (including all entered fields and attached photos). Every share/export action is recorded in an immutable backend audit log (`document_share_logs`) with timestamp, actor, band context, and exported document types. Supported document types:
+- **Passport**: 1 photo, Name, Passport number, Date issued, Valid thru date, Issued by.
+- **Personal ID**: 2 photos (front and back), ID number, Personal ID number, Address, Valid thru date.
+- **Musician license**: 1 photo, License number, Issued by, Valid thru date.
+
 BAND fields: name*, colour*, default time zone*, logo/photo, genre (multiple), description, home city, country, default rehearsal location. Colour identifies the band in the personal calendar.
 
 Invitations: email or unique link; Pending, Accepted, Declined, Expired, Revoked. Proposed expiry: seven days. Admin can resend or revoke. Email-bound invitations require a matching verified email; generic links must use secure revocable tokens. Acceptance creates membership once, without duplication.
@@ -225,3 +230,32 @@ Act as a senior product architect, UX/UI designer, database architect and full-s
 Maintain PRD.md, ARCHITECTURE.md, DATABASE_SCHEMA.md, BUSINESS_RULES.md, DESIGN_SYSTEM.md, DEVELOPMENT_PLAN.md, ACCEPTANCE_CRITERIA.md and CHANGELOG.md. Start with product analysis and architecture; after approval implement Phase 1. Use migrations, automated tests, representative multi-band fixtures and explicit security tests. Never claim a feature is complete without running its tests. Report blockers and assumptions.
 
 Suggested test fixtures: user A is Owner of Band A and Member of Band B; user B is Admin of Band B only; user C has no membership. Create overlapping events, private availability, shared equipment and a poll with a required drummer. Test unauthorised reads/writes, realtime and file access, expiry, simultaneous resolution and membership revocation. Treat any implementation clarification in this document as a proposed default to validate during architecture review.
+
+---
+
+## 15. Touring, Production & Logistics Extensions (v1.1)
+
+The following capabilities extend BandTime v1.0 while reusing the same Supabase schema, band-isolation RLS helpers (`is_band_member`, `is_band_admin`, `is_event_visible`), authentication, and dark studio design system.
+
+### 15.1 Event Itinerary & Transport (Concerts / Gigs / Travel)
+- **Scope:** Enabled for `concert_gig` and `travel` events (extending `public.events` with `departure_city`, `destination_city`, and `logistics_notes` — e.g., *"Bring passports, ATA Carnet docs, stage attire"*).
+- **Multi-Day Chronological Itinerary:** Supports 10 optional, repeatable activity types (`assembly`, `departure`, `travel`, `accommodation`, `soundcheck`, `meal`, `concert`, `return_departure`, `arrival`, `other`) with either **Fixed Time** (`HH:mm`, 24-hour) or **Time Window** (`From`–`To`, supporting overnight end dates), formatted as `DD/MM/YYYY` in the event IANA time zone (default `Europe/Belgrade`).
+- **Google Maps & Contacts:** Accepts verified HTTPS Google Maps pin links (`maps.app.goo.gl`, `google.com/maps`) and provides a non-verified URL-encoded search link fallback when only an address is provided. Driver phones expose normalized `tel:` links.
+- **Unified Event Roster & Directional Travel:** Extends `public.event_participants` (nullable `user_id`) to combine band members (Permanent & Reserve selectable per event without mutating `band_members`) and event-only guests/crew/technicians. Each participant has independent `outbound` and `return` travel modes (`Assigned Vehicle`, `Own Transport`, `Other Transport`, `Not Assigned`), optional notes, bulk directional assignment, and non-duplicating `Import Band Members`.
+- **Drivers, Vehicles & Derived Manifests:** Independent `event_drivers` and `event_vehicles` (`car`, `van`, `minibus`, `bus`, `truck`, `other`) with M:N driver assignments. Vehicle `Outbound` and `Return` passenger manifests are strictly derived from participant directional assignments (excluding linked band-member drivers from passenger counts to prevent double-counting). Deleting a vehicle resets only affected directional assignments to `Not Assigned`.
+- **Activity Participation Scoping:** Activities default to all event participants or can be scoped to explicit participant IDs; empty selected scopes (e.g., after participant removal) are flagged for review.
+- **Trip Mode & Print PDF:** Read-only Trip Mode hides edit/delete chrome on the road; `Print / Export PDF` (`expo-print` + `expo-sharing`) outputs a print-friendly itinerary, pinned Trip Notes banner, map URLs as text, and transport manifests.
+
+### 15.2 Personal Touring Documents & Audit Log
+- Band members may privately store touring documents (`Passport`, `Personal ID` front & back, `Musician License`) in `user_personal_documents` with strict self + Band Admin RLS, PDF export with embedded base64 photos, and immutable `document_share_logs`.
+
+### 15.3 Equipment Gear Groups & Admin ATA Carnet Access
+- Owners retain edit/view access to their equipment across all bands; Band Admins gain read-only **ATA Carnet** access to valuation and serial numbers on gear shared with their band.
+- Reusable **Gear Groups** (`equipment_groups`, `equipment_group_items`) allow bundling gear per touring rig or gig.
+
+### 15.4 Member Permanent / Reserve Tiers & Swipe Actions
+- `band_members.member_tier` distinguishes `permanent` members from `reserve` (sub) members, with Admin-only filtering (`All | Permanent | Reserves | Inactive`), bidirectional card swipe (`Right → Archive/Restore`, `Left → Remove`), and Admin member edit sheet.
+
+### 15.5 Scheduling & Setlist Usability Upgrades
+- **Single-Date Scheduling Polls:** `date_time` and `event_option` polls may publish with **1+** options (with quick `+ Same day, new time` and `+ Add date` controls).
+- **Setlist Builder:** Live prefix-first song autocomplete against the band song library (`Add song`), native **Hold + Drag anywhere on card** vertical reordering (`RNLongPressGestureRecognizer` with zero mid-drag re-renders), bidirectional swipe (`Right → Edit`, `Left → Delete`), and Live Stage Now Playing mode.

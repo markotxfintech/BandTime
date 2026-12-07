@@ -1,66 +1,125 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  LayoutAnimation,
+  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
+  UIManager,
   View,
 } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, XCircle } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
-import { BandSwitcherBar } from '@/components/BandSwitcherBar';
-import { BentoCard } from '@/components/BentoCard';
 import { Button } from '@/components/Button';
-import { fetchUnifiedCalendar } from '@/api/phase2';
+import { SwipeCalendarEventCard } from '@/components/SwipeCalendarEventCard';
+import {
+  deletePersonalEvent,
+  fetchUnifiedCalendar,
+  fetchUserConflicts,
+  setEventRsvp,
+} from '@/api/phase2';
 import { queryKeys } from '@/lib/queryKeys';
 import {
-  WEEKDAY_LABELS,
   buildMonthGrid,
   buildWeekStrip,
-  formatEventTypeLabel,
+  formatShortDate,
   formatTimeRange,
   groupCalendarItemsByDay,
   toDateKey,
+  type CalendarDayCell,
 } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
-import { radii, spacing } from '@/theme/tokens';
-import type { UnifiedCalendarItem } from '@/types/database';
+import { primitives, radii, spacing } from '@/theme/tokens';
+import type { RsvpStatus, UnifiedCalendarItem } from '@/types/database';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 type ScopeFilter = 'all' | 'selected_band' | 'personal';
+type StatusFilter = 'all' | 'going' | 'maybe' | 'not_going' | 'proposals';
+const SHORT_WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+
+const STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  key: StatusFilter;
+  label: string;
+  activeBg: string;
+  activeBorder: string;
+  activeText: string;
+}> = [
+  {
+    key: 'all',
+    label: 'All',
+    activeBg: primitives.cyan900,
+    activeBorder: primitives.cyan500,
+    activeText: primitives.cyan300,
+  },
+  {
+    key: 'going',
+    label: 'Going',
+    activeBg: primitives.emerald900,
+    activeBorder: primitives.emerald500,
+    activeText: primitives.emerald400,
+  },
+  {
+    key: 'maybe',
+    label: 'Maybe',
+    activeBg: primitives.amber900,
+    activeBorder: primitives.amber500,
+    activeText: primitives.amber400,
+  },
+  {
+    key: 'not_going',
+    label: 'Not going',
+    activeBg: primitives.coral900,
+    activeBorder: primitives.coral500,
+    activeText: primitives.coral400,
+  },
+  {
+    key: 'proposals',
+    label: 'Proposals',
+    activeBg: primitives.violet900,
+    activeBorder: primitives.violet400,
+    activeText: primitives.violet300,
+  },
+];
 
 export default function CalendarScreen() {
   const { colors } = useTheme();
-  const { user, activeBand, activeBandId } = useBandContext();
+  const { user, bands, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const userId = user?.id ?? null;
 
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => toDateKey(new Date()));
   const [expandedMonth, setExpandedMonth] = useState(false);
   const [scope, setScope] = useState<ScopeFilter>('all');
-  const [includeProposed, setIncludeProposed] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const monthYearLabel = useMemo(
-    () =>
-      anchorDate.toLocaleDateString([], {
-        month: 'long',
-        year: 'numeric',
-      }),
+    () => anchorDate.toLocaleDateString([], { month: 'long', year: 'numeric' }),
     [anchorDate]
   );
 
-  const cells = useMemo(
-    () =>
-      expandedMonth
-        ? buildMonthGrid(anchorDate.getFullYear(), anchorDate.getMonth())
-        : buildWeekStrip(anchorDate),
-    [anchorDate, expandedMonth]
-  );
+  const cellRows = useMemo(() => {
+    const flat: CalendarDayCell[] = expandedMonth
+      ? buildMonthGrid(anchorDate.getFullYear(), anchorDate.getMonth())
+      : buildWeekStrip(anchorDate);
+    const rows: CalendarDayCell[][] = [];
+    for (let i = 0; i < flat.length; i += 7) {
+      rows.push(flat.slice(i, i + 7));
+    }
+    return rows;
+  }, [anchorDate, expandedMonth]);
 
-  // Fetch generous 6-week range covering the entire visible grid
   const { rangeStartIso, rangeEndIso } = useMemo(() => {
     const start = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
     start.setDate(start.getDate() - 10);
@@ -78,28 +137,97 @@ export default function CalendarScreen() {
     refetch,
   } = useQuery({
     queryKey: userId
-      ? queryKeys.unifiedCalendarRange(userId, rangeStartIso, rangeEndIso, filterBandId, includeProposed)
+      ? queryKeys.unifiedCalendarRange(
+          userId,
+          rangeStartIso,
+          rangeEndIso,
+          filterBandId,
+          true
+        )
       : ['anon', 'calendar'],
     queryFn: () =>
       fetchUnifiedCalendar({
         startAt: rangeStartIso,
         endAt: rangeEndIso,
         bandId: filterBandId,
-        includeProposed,
+        includeProposed: true,
       }),
     enabled: Boolean(userId),
   });
 
+  const { data: conflicts = [] } = useQuery({
+    queryKey: userId ? queryKeys.userConflicts(userId) : ['anon', 'conflicts'],
+    queryFn: () => fetchUserConflicts(userId!),
+    enabled: Boolean(userId),
+  });
+
+  const deletePersonalMutation = useMutation({
+    mutationFn: (id: string) => deletePersonalEvent(id),
+    onSuccess: () => {
+      if (userId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.unifiedCalendar(userId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.userConflicts(userId) });
+      }
+    },
+  });
+
+  const quickRsvpMutation = useMutation({
+    mutationFn: ({ eventId, status }: { eventId: string; status: RsvpStatus }) =>
+      setEventRsvp(eventId, status, null),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['event-detail'] });
+      if (userId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(userId) });
+      }
+    },
+    onError: (err: Error) => Alert.alert('Could not update attendance', err.message),
+  });
+
   const visibleItems = useMemo(() => {
+    let items = rawItems;
     if (scope === 'personal') {
-      return rawItems.filter((item) => item.item_type === 'personal_event');
+      items = items.filter((item) => item.item_type === 'personal_event');
     }
-    return rawItems;
-  }, [rawItems, scope]);
+    if (statusFilter === 'going') {
+      items = items.filter(
+        (item) => item.item_type === 'event' && item.rsvp_status === 'going'
+      );
+    } else if (statusFilter === 'maybe') {
+      items = items.filter(
+        (item) => item.item_type === 'event' && item.rsvp_status === 'maybe'
+      );
+    } else if (statusFilter === 'not_going') {
+      items = items.filter(
+        (item) => item.item_type === 'event' && item.rsvp_status === 'not_going'
+      );
+    } else if (statusFilter === 'proposals') {
+      items = items.filter((item) => item.item_type === 'poll_option');
+    }
+    return items;
+  }, [rawItems, scope, statusFilter]);
 
   const itemsByDay = useMemo(() => groupCalendarItemsByDay(visibleItems), [visibleItems]);
   const selectedDayItems = itemsByDay[selectedDateKey] ?? [];
+  const upcomingItems = useMemo(
+    () =>
+      visibleItems
+        .filter((i) => new Date(i.end_at).getTime() >= Date.now())
+        .slice(0, 20),
+    [visibleItems]
+  );
+
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
+
+  const bandColorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const b of bands) map[b.band_id] = b.band.color_hex;
+    return map;
+  }, [bands]);
+
+  const toggleExpandMonth = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedMonth((prev) => !prev);
+  };
 
   const shiftRange = (delta: number) => {
     setAnchorDate((prev) => {
@@ -110,268 +238,575 @@ export default function CalendarScreen() {
     });
   };
 
+  const getItemColor = (item: UnifiedCalendarItem) => {
+    if (item.item_type === 'personal_event') return colors.textMuted;
+    if (item.item_type === 'poll_option') return primitives.violet400;
+    if (item.band_id && bandColorMap[item.band_id]) return bandColorMap[item.band_id];
+    return colors.brandPrimary;
+  };
+
   const openItem = (item: UnifiedCalendarItem) => {
     if (item.item_type === 'event') {
       router.push(`/event/${item.item_id}`);
     } else if (item.item_type === 'poll_option' && item.poll_id) {
       router.push(`/poll/${item.poll_id}`);
+    } else if (item.item_type === 'personal_event') {
+      Alert.alert(item.title, 'Private busy period visible only to you.', [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Delete busy block',
+          style: 'destructive',
+          onPress: () => deletePersonalMutation.mutate(item.item_id),
+        },
+      ]);
     }
+  };
+
+  const selectedDateDisplay = useMemo(() => {
+    const parts = selectedDateKey.split('-').map(Number);
+    const [y, m, day] = parts;
+    if (!y || !m || !day) return selectedDateKey;
+    const d = new Date(y, m - 1, day);
+    return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  }, [selectedDateKey]);
+
+  const renderItemCard = (item: UnifiedCalendarItem, showDate: boolean, keyPrefix: string) => {
+    const accent = getItemColor(item);
+    const isBandEvent = item.item_type === 'event';
+    const isAccepted = isBandEvent && item.rsvp_status === 'going';
+    const isMaybe = isBandEvent && item.rsvp_status === 'maybe';
+    const isRejected = isBandEvent && item.rsvp_status === 'not_going';
+    const rsvpPretty =
+      item.rsvp_status === 'going'
+        ? 'Going'
+        : item.rsvp_status === 'not_going'
+        ? 'Not coming'
+        : item.rsvp_status === 'maybe'
+        ? 'Maybe'
+        : item.rsvp_status === 'no_response'
+        ? 'Pending'
+        : null;
+    const statusText =
+      item.item_type === 'poll_option'
+        ? 'Proposed • Vote open'
+        : item.item_type === 'personal_event'
+        ? 'Private busy block'
+        : `${item.status === 'confirmed' ? 'Confirmed' : 'Tentative'}${
+            rsvpPretty ? ` • ${rsvpPretty}` : ''
+          }`;
+    const statusColor =
+      item.item_type === 'poll_option'
+        ? colors.brandSecondary
+        : item.has_conflict
+        ? primitives.coral400
+        : isRejected
+        ? primitives.coral400
+        : isAccepted
+        ? primitives.emerald400
+        : primitives.amber400;
+
+    return (
+      <SwipeCalendarEventCard
+        key={`${keyPrefix}-${item.item_type}-${item.item_id}`}
+        enabled={isBandEvent}
+        onGoing={() => quickRsvpMutation.mutate({ eventId: item.item_id, status: 'going' })}
+        onNotComing={() =>
+          quickRsvpMutation.mutate({ eventId: item.item_id, status: 'not_going' })
+        }
+      >
+        <Pressable
+          onPress={() => openItem(item)}
+          style={[
+            styles.eventCard,
+            {
+              backgroundColor: isRejected ? '#191626' : colors.bgSurface,
+              borderColor: item.has_conflict
+                ? primitives.coral500
+                : isAccepted
+                ? 'rgba(44, 229, 155, 0.45)'
+                : isRejected
+                ? 'rgba(255, 77, 109, 0.35)'
+                : colors.borderSubtle,
+              borderWidth: item.has_conflict ? 1.25 : 1,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.eventAccentBar,
+              {
+                backgroundColor: isRejected ? primitives.coral500 : accent,
+                opacity: isRejected ? 0.55 : 1,
+              },
+            ]}
+          />
+          <View style={{ flex: 1, gap: 3, opacity: isRejected ? 0.72 : 1 }}>
+            <View style={styles.eventCardTopRow}>
+              <Text style={{ color: accent, fontSize: 11, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                {item.band_name ?? (item.item_type === 'personal_event' ? 'Personal' : 'Band')}
+              </Text>
+              {item.has_conflict ? (
+                <View style={styles.conflictPill}>
+                  <Text style={styles.conflictPillText}>Schedule conflict</Text>
+                </View>
+              ) : isAccepted ? (
+                <View style={styles.acceptedPill}>
+                  <CheckCircle2 size={13} color={primitives.emerald400} />
+                  <Text style={styles.acceptedPillText}>Going</Text>
+                </View>
+              ) : isMaybe ? (
+                <View style={styles.maybePill}>
+                  <Text style={styles.maybePillText}>Maybe</Text>
+                </View>
+              ) : isRejected ? (
+                <View style={styles.rejectedPill}>
+                  <XCircle size={13} color={primitives.coral400} />
+                  <Text style={styles.rejectedPillText}>Not going</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text
+              style={[
+                { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+                isRejected && { textDecorationLine: 'line-through', color: colors.textMuted },
+              ]}
+            >
+              {item.title}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+              {showDate ? `${formatShortDate(item.start_at)} • ` : ''}
+              {formatTimeRange(item.start_at, item.end_at)}
+              {item.location_name ? ` • ${item.location_name}` : ''}
+            </Text>
+            <Text style={{ color: statusColor, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+              {statusText}
+              {item.has_conflict ? ' • Overlap!' : ''}
+            </Text>
+          </View>
+        </Pressable>
+      </SwipeCalendarEventCard>
+    );
   };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <BandSwitcherBar />
+      {/* Fixed Header matching Figma 03.1: Month nav | + Busy time in upper-right at safe y-height */}
+      <View style={styles.fixedHeader}>
+        <View style={styles.monthNavGroup}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => shiftRange(-1)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Previous period"
+            style={styles.navIconBtn}
+          >
+            <ChevronLeft size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <Text style={[styles.monthTitle, { color: colors.textPrimary }]}>
+            {monthYearLabel}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => shiftRange(1)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Next period"
+            style={styles.navIconBtn}
+          >
+            <ChevronRight size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
 
-        {/* Scope & proposed filter bar */}
-        <View style={styles.filterRow}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+          onPress={() => router.push('/event/new?mode=personal')}
+          style={[
+            styles.busyHeaderPill,
+            {
+              backgroundColor: primitives.cyan900,
+              borderColor: 'rgba(70, 187, 202, 0.55)',
+            },
+          ]}
+        >
+          <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
+            + Busy time
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+
+        {/* Segmented Control matching Figma 03.1 & 03.2 (solid Magenta active pill) */}
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+          ]}
+        >
           {(
             [
-              { id: 'all', label: en.calendar.allBands },
-              { id: 'selected_band', label: activeBand?.band.name ?? en.calendar.selectedBand },
-              { id: 'personal', label: en.calendar.personalOnly },
+              { key: 'all', label: 'All bands' },
+              { key: 'selected_band', label: 'Selected' },
+              { key: 'personal', label: 'Personal' },
             ] as const
-          ).map((tab) => {
-            const active = scope === tab.id;
+          ).map((seg) => {
+            const active = scope === seg.key;
             return (
               <Pressable
-                key={tab.id}
-                onPress={() => setScope(tab.id)}
+                key={seg.key}
+                onPress={() => setScope(seg.key)}
                 style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.brandSecondarySubtle : colors.bgSurface,
-                    borderColor: active ? colors.brandSecondary : colors.borderSubtle,
-                  },
+                  styles.segmentBtn,
+                  active && { backgroundColor: colors.brandPrimary },
                 ]}
               >
                 <Text
-                  numberOfLines={1}
                   style={{
-                    color: active ? colors.brandSecondary : colors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: '600',
+                    color: active ? primitives.white : colors.textMuted,
+                    fontSize: 13,
+                    fontWeight: '700',
                   }}
                 >
-                  {tab.label}
+                  {seg.label}
                 </Text>
               </Pressable>
             );
           })}
+        </View>
 
+        {/* Calendar Card: Week Strip (03.1) or Cyan-Bordered Month Grid (03.2) */}
+        <View
+          style={[
+            styles.calendarCard,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: expandedMonth ? 'rgba(70, 187, 202, 0.7)' : colors.borderSubtle,
+              borderWidth: expandedMonth ? 1.25 : 1,
+            },
+          ]}
+        >
+          {expandedMonth ? (
+            /* 03.2 MONTH GRID */
+            <>
+              <View style={styles.weekRow}>
+                {SHORT_WEEKDAYS.map((day, idx) => (
+                  <View key={`${day}-${idx}`} style={styles.weekdayHeaderCell}>
+                    <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+                      {day}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.gridRows}>
+                {cellRows.map((row, rowIndex) => (
+                  <View key={`row-${rowIndex}`} style={styles.weekRow}>
+                    {row.map((cell) => {
+                      const dayItems = itemsByDay[cell.dateKey] ?? [];
+                      const isSelected = cell.dateKey === selectedDateKey;
+                      return (
+                        <Pressable
+                          key={cell.dateKey}
+                          onPress={() => {
+                            setSelectedDateKey(cell.dateKey);
+                            setAnchorDate(cell.date);
+                          }}
+                          style={[
+                            styles.monthDayCell,
+                            isSelected
+                              ? { backgroundColor: primitives.yellow500 }
+                              : cell.isToday
+                              ? {
+                                  backgroundColor: colors.bgElevated,
+                                  borderColor: colors.brandSecondary,
+                                  borderWidth: 1.25,
+                                }
+                              : null,
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: isSelected
+                                ? primitives.neutral950
+                                : cell.inCurrentMonth
+                                ? colors.textPrimary
+                                : colors.borderStrong,
+                              fontSize: 13,
+                              fontWeight: isSelected || cell.isToday ? '800' : '500',
+                            }}
+                          >
+                            {cell.dayOfMonth}
+                          </Text>
+                          <View style={styles.dotRow}>
+                            {dayItems.slice(0, 3).map((item, idx) => (
+                              <View
+                                key={`${cell.dateKey}-dot-${idx}`}
+                                style={[
+                                  styles.dot,
+                                  {
+                                    backgroundColor: isSelected
+                                      ? primitives.neutral950
+                                      : getItemColor(item),
+                                  },
+                                ]}
+                              />
+                            ))}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+
+              {/* Band legend inside expanded month card (Figma 03.2) */}
+              <View style={styles.legendRow}>
+                {bands.slice(0, 2).map((b) => (
+                  <View key={b.band_id} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: b.band.color_hex }]} />
+                    <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+                      {b.band.name.split(' ')[0]}
+                    </Text>
+                  </View>
+                ))}
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: primitives.coral500 }]} />
+                  <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+                    Conflict
+                  </Text>
+                </View>
+              </View>
+            </>
+          ) : (
+            /* 03.1 COMPACT WEEK STRIP WITH YELLOW VERTICAL PILL */
+            <View style={styles.weekRow}>
+              {(cellRows[0] ?? []).map((cell, idx) => {
+                const dayItems = itemsByDay[cell.dateKey] ?? [];
+                const isSelected = cell.dateKey === selectedDateKey;
+                return (
+                  <Pressable
+                    key={cell.dateKey}
+                    onPress={() => {
+                      setSelectedDateKey(cell.dateKey);
+                      setAnchorDate(cell.date);
+                    }}
+                    style={[
+                      styles.weekPillCell,
+                      isSelected
+                        ? { backgroundColor: primitives.yellow500 }
+                        : cell.isToday
+                        ? {
+                            backgroundColor: colors.bgElevated,
+                            borderColor: colors.brandSecondary,
+                            borderWidth: 1,
+                          }
+                        : null,
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: isSelected ? primitives.neutral950 : colors.textMuted,
+                        fontSize: 11,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {SHORT_WEEKDAYS[idx]}
+                    </Text>
+                    <Text
+                      style={{
+                        color: isSelected ? primitives.neutral950 : colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: '800',
+                      }}
+                    >
+                      {cell.dayOfMonth}
+                    </Text>
+                    <View style={styles.dotRow}>
+                      {dayItems.slice(0, 3).map((item, dotIdx) => (
+                        <View
+                          key={`${cell.dateKey}-wdot-${dotIdx}`}
+                          style={[
+                            styles.dot,
+                            {
+                              backgroundColor: isSelected
+                                ? primitives.neutral950
+                                : getItemColor(item),
+                            },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Expand month / Collapse to week handle (Figma 03.1 & 03.2) */}
           <Pressable
-            onPress={() => setIncludeProposed((v) => !v)}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor: includeProposed ? colors.brandVioletSubtle : colors.bgSurface,
-                borderColor: includeProposed ? colors.brandViolet : colors.borderSubtle,
-              },
-            ]}
+            onPress={toggleExpandMonth}
+            accessibilityRole="button"
+            style={styles.expandHandle}
           >
-            <Text
-              style={{
-                color: includeProposed ? colors.brandViolet : colors.textMuted,
-                fontSize: 12,
-                fontWeight: '600',
-              }}
-            >
-              {en.calendar.includeProposed}
-            </Text>
+            <View style={styles.expandLabelRow}>
+              <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
+                {expandedMonth ? 'Collapse to week' : 'Expand month'}
+              </Text>
+              {expandedMonth ? (
+                <ChevronUp size={14} color={colors.brandSecondary} />
+              ) : (
+                <ChevronDown size={14} color={colors.brandSecondary} />
+              )}
+            </View>
+            <View style={[styles.expandUnderline, { backgroundColor: colors.brandSecondary }]} />
           </Pressable>
         </View>
 
-        {/* Expandable Week Strip <-> Full Month Bento Card */}
-        <BentoCard>
-          <View style={styles.calHeader}>
-            <View style={styles.navRow}>
-              <Pressable onPress={() => shiftRange(-1)} style={styles.navBtn}>
-                <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '700' }}>‹</Text>
-              </Pressable>
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>
-                {monthYearLabel}
-              </Text>
-              <Pressable onPress={() => shiftRange(1)} style={styles.navBtn}>
-                <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '700' }}>›</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              onPress={() => setExpandedMonth((e) => !e)}
-              style={[
-                styles.expandBtn,
-                { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault },
-              ]}
-            >
-              <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '600' }}>
-                {expandedMonth ? en.calendar.collapseWeek : en.calendar.expandMonth}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Weekday labels */}
-          <View style={styles.weekRow}>
-            {WEEKDAY_LABELS.map((day) => (
-              <Text key={day} style={[styles.weekdayText, { color: colors.textMuted }]}>
-                {day}
-              </Text>
-            ))}
-          </View>
-
-          {/* Day cells (7 in week mode, 42 in month mode) */}
-          <View style={styles.gridWrap}>
-            {cells.map((cell) => {
-              const dayItems = itemsByDay[cell.dateKey] ?? [];
-              const isSelected = cell.dateKey === selectedDateKey;
-              const hasConflict = dayItems.some((i) => i.has_conflict);
-              return (
-                <Pressable
-                  key={cell.dateKey}
-                  onPress={() => setSelectedDateKey(cell.dateKey)}
-                  style={[
-                    styles.dayCell,
-                    {
-                      backgroundColor: isSelected
-                        ? colors.brandPrimarySubtle
-                        : cell.isToday
-                        ? colors.bgInteractive
-                        : 'transparent',
-                      borderColor: isSelected
-                        ? colors.brandPrimary
-                        : hasConflict
-                        ? colors.statusDanger
-                        : 'transparent',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: isSelected
-                        ? colors.textPrimary
-                        : cell.inCurrentMonth
-                        ? colors.textPrimary
-                        : colors.textMuted,
-                      fontSize: 13,
-                      fontWeight: isSelected || cell.isToday ? '700' : '500',
-                    }}
-                  >
-                    {cell.dayOfMonth}
-                  </Text>
-                  <View style={styles.dotRow}>
-                    {dayItems.slice(0, 3).map((item) => (
-                      <View
-                        key={`${item.item_type}-${item.item_id}`}
-                        style={[styles.dot, { backgroundColor: item.band_color_hex }]}
-                      />
-                    ))}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </BentoCard>
-
-        {/* Action bar */}
+        {/* Primary "+ New event" / "+ Propose date" button below Calendar */}
         <View style={styles.actionRow}>
-          {activeBand ? (
-            <Button
-              label={isAdmin ? en.calendar.addEvent : en.calendar.proposeDate}
-              variant="gradient"
-              onPress={() =>
-                router.push(isAdmin ? '/event/new?mode=event' : '/event/new?mode=proposal')
-              }
-              style={{ flex: 1 }}
-            />
-          ) : null}
-          <Button
-            label={en.calendar.addPersonalBlock}
-            variant="secondary"
-            onPress={() => router.push('/event/new?mode=personal')}
-            style={{ flex: 1 }}
-          />
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() =>
+              router.push(isAdmin ? '/event/new?mode=event' : '/event/new?mode=proposal')
+            }
+            style={[
+              styles.actionBtn,
+              {
+                backgroundColor: primitives.magenta900,
+                borderColor: 'rgba(233, 96, 155, 0.55)',
+              },
+            ]}
+          >
+            <Text style={{ color: primitives.magenta300, fontSize: 13, fontWeight: '700' }}>
+              + {isAdmin ? 'New event' : 'Propose date'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Selected day agenda */}
-        <BentoCard>
-          <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-            Schedule for {selectedDateKey}
-          </Text>
-
-          {isLoading ? (
-            <ActivityIndicator color={colors.brandSecondary} />
-          ) : error ? (
-            <View style={{ gap: spacing.sm }}>
-              <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-                Could not load calendar items.
-              </Text>
-              <Button label={en.states.retry} variant="ghost" onPress={() => refetch()} />
-            </View>
-          ) : selectedDayItems.length === 0 ? (
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{en.calendar.noItemsDay}</Text>
-          ) : (
-            selectedDayItems.map((item) => (
+        {/* Filter Chips Row: All / Going / Maybe / Not going / Proposals */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
+          {STATUS_FILTER_OPTIONS.map((opt) => {
+            const active = statusFilter === opt.key;
+            return (
               <Pressable
-                key={`${item.item_type}-${item.item_id}`}
-                onPress={() => openItem(item)}
+                key={opt.key}
+                onPress={() => setStatusFilter(opt.key)}
                 style={[
-                  styles.agendaCard,
+                  styles.filterPill,
                   {
-                    backgroundColor: colors.bgElevated,
-                    borderLeftColor: item.band_color_hex,
-                    borderColor: item.has_conflict ? colors.statusDanger : colors.borderSubtle,
+                    backgroundColor: active ? opt.activeBg : colors.bgSurface,
+                    borderColor: active ? opt.activeBorder : colors.borderSubtle,
                   },
                 ]}
               >
-                <View style={styles.agendaTop}>
-                  <Text style={{ color: item.band_color_hex, fontSize: 11, fontWeight: '700' }}>
-                    {item.band_name} • {formatEventTypeLabel(item.event_type)}
-                  </Text>
-                  {item.has_conflict ? (
-                    <View
-                      style={[
-                        styles.conflictPill,
-                        {
-                          backgroundColor:
-                            item.highest_conflict_severity === 'high'
-                              ? colors.statusDangerBg
-                              : colors.statusWarningBg,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color:
-                            item.highest_conflict_severity === 'high'
-                              ? colors.statusDanger
-                              : colors.statusWarning,
-                          fontSize: 10,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {item.highest_conflict_severity === 'high'
-                          ? en.calendar.conflictHigh
-                          : en.calendar.conflictMedium}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-                  {item.title}
+                <Text
+                  style={{
+                    color: active ? opt.activeText : colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: '700',
+                  }}
+                >
+                  {opt.label}
                 </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                  {formatTimeRange(item.start_at, item.end_at)}
-                  {item.location_name ? ` • ${item.location_name}` : ''}
-                </Text>
-                {item.rsvp_status ? (
-                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    Your response: {item.rsvp_status.replace('_', ' ')}
-                    {item.rsvp_note ? ` — "${item.rsvp_note}"` : ''}
-                  </Text>
-                ) : null}
               </Pressable>
-            ))
-          )}
-        </BentoCard>
+            );
+          })}
+        </ScrollView>
+
+        {/* Conflict Warning Banner (Figma 03.1 red bar) */}
+        {conflicts.length > 0 ? (
+          <View
+            style={[
+              styles.conflictBanner,
+              {
+                backgroundColor: 'rgba(69, 26, 40, 0.72)',
+                borderColor: primitives.coral500,
+              },
+            ]}
+          >
+            <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '700' }}>
+              High conflict: {conflicts.length} overlapping event{conflicts.length === 1 ? '' : 's'}{' '}
+              (private to you)
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
+              Swipe right to accept one (auto-rejects overlapping events), or swipe left to reject
+              individually.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Selected Day Header */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+            {selectedDateDisplay} • {selectedDayItems.length} event
+            {selectedDayItems.length === 1 ? '' : 's'}
+          </Text>
+        </View>
+
+        {isLoading ? (
+          <ActivityIndicator color={colors.brandSecondary} />
+        ) : error ? (
+          <View
+            style={[
+              styles.emptyDayCard,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
+              Could not load your schedule.
+            </Text>
+            <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+          </View>
+        ) : selectedDayItems.length === 0 ? (
+          <View
+            style={[
+              styles.emptyDayCard,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+              {statusFilter === 'all'
+                ? `No rehearsals, gigs, or busy blocks on ${selectedDateDisplay}.`
+                : `No ${
+                    STATUS_FILTER_OPTIONS.find((o) => o.key === statusFilter)?.label.toLowerCase() ??
+                    statusFilter
+                  } items on ${selectedDateDisplay}.`}
+            </Text>
+            {statusFilter !== 'all' ? (
+              <Pressable
+                onPress={() => setStatusFilter('all')}
+                style={[
+                  styles.filterPill,
+                  {
+                    alignSelf: 'flex-start',
+                    backgroundColor: primitives.cyan900,
+                    borderColor: primitives.cyan500,
+                  },
+                ]}
+              >
+                <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
+                  Show all events
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          selectedDayItems.map((item) => renderItemCard(item, false, 'day'))
+        )}
+
+        {/* Upcoming events if selected day is empty */}
+        {selectedDayItems.length === 0 && upcomingItems.length > 0 ? (
+          <View style={{ gap: 8, marginTop: 4 }}>
+            <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
+              Upcoming in {monthYearLabel}
+            </Text>
+            {upcomingItems.map((item) => renderItemCard(item, true, 'up'))}
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -379,50 +814,209 @@ export default function CalendarScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: 110, gap: spacing.lg },
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  filterChip: {
+  fixedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: 48,
+    paddingBottom: 10,
+    zIndex: 20,
+  },
+  busyHeaderPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  content: { paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 112, gap: 12 },
+
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  monthNavGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  navIconBtn: { padding: 4 },
+  monthTitle: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
+  busyTimePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+
+  segmentBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radii.full,
+    alignItems: 'center',
+  },
+
+  calendarCard: {
+    borderRadius: 22,
+    padding: 14,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  weekRow: { flexDirection: 'row', width: '100%' },
+  weekdayHeaderCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  gridRows: { gap: 4 },
+  monthDayCell: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    minHeight: 42,
+    borderRadius: 12,
+    gap: 3,
+  },
+  weekPillCell: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 16,
+    gap: 4,
+  },
+  dotRow: {
+    flexDirection: 'row',
+    gap: 3,
+    minHeight: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dot: { width: 4.5, height: 4.5, borderRadius: 999 },
+
+  legendRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+    paddingTop: 4,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 6, height: 6, borderRadius: 999 },
+
+  expandHandle: {
+    alignItems: 'center',
+    paddingTop: 4,
+    gap: 5,
+  },
+  expandLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  expandUnderline: { width: 32, height: 2.5, borderRadius: 999, opacity: 0.7 },
+
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  actionBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radii.full,
     borderWidth: 1,
-    maxWidth: 150,
   },
-  calHeader: {
+
+  conflictBanner: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+
+  sectionHeaderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  eventCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 14,
+  },
+  eventCardTopRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  navRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  navBtn: { paddingHorizontal: 8, paddingVertical: 4 },
-  expandBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.md,
-    borderWidth: 1,
+  conflictPill: {
+    backgroundColor: primitives.coral900,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
   },
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  weekdayText: { width: '14.28%', textAlign: 'center', fontSize: 11, fontWeight: '600' },
-  gridWrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: {
-    width: '14.28%',
-    aspectRatio: 1,
+  conflictPillText: {
+    color: primitives.coral400,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  acceptedPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    borderWidth: 1,
-    gap: 3,
-  },
-  dotRow: { flexDirection: 'row', gap: 3, height: 6 },
-  dot: { width: 5, height: 5, borderRadius: 3 },
-  actionRow: { flexDirection: 'row', gap: spacing.sm },
-  agendaCard: {
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderLeftWidth: 4,
     gap: 4,
+    backgroundColor: primitives.emerald900,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
   },
-  agendaTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  conflictPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.full },
+  acceptedPillText: {
+    color: primitives.emerald400,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  maybePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: primitives.amber900,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  maybePillText: {
+    color: primitives.amber400,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  rejectedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: primitives.coral900,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  rejectedPillText: {
+    color: primitives.coral400,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  eventAccentBar: { width: 4, borderRadius: 999 },
+  emptyDayCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
 });

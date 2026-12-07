@@ -31,3 +31,12 @@
 | **AC-24** | Sign in on another device → synchronised data | Phase 1 | E2E / multi-client sync verification (Step 1.5) | Planned |
 | **AC-25** | Adjacent events → no overlap; optional buffer warning | Phase 2 | `supabase/tests/02_phase2_polls_events_conflicts.test.sql` | Passing |
 | **AC-26** | Private conflict without consent → no details exposed to Admin | Phase 2 | `supabase/tests/02_phase2_polls_events_conflicts.test.sql` | Passing |
+| **AC-27** | Event itinerary & transport enabled only for `concert_gig` & `travel` events | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` | Passing (Unit) |
+| **AC-28** | Multi-day fixed & overnight window activities sort chronologically & reject invalid windows | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` + DB CHECK | Passing |
+| **AC-29** | Google Maps pin validation & address-only search fallback (never marked verified pin) | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` | Passing (Unit) |
+| **AC-30** | Outbound/return directional travel split across vehicles, own transport & event-only guests | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` + `20261206000100` | Passing |
+| **AC-31** | Derived vehicle passenger manifests exclude linked band-member drivers (no double-counting) | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` | Passing (Unit) |
+| **AC-32** | Deleting a vehicle resets only affected directional assignments; cross-event refs blocked by composite FKs | Phase 4.5 | `supabase/migrations/20261206000100_event_itinerary_and_transport.sql` | Passing (Schema) |
+| **AC-33** | Event-level `logistics_notes` ("Bring passports…") persists and renders in Trip Mode & Print PDF | Phase 4.5 | `apps/mobile/__tests__/itinerary.test.ts` | Passing (Unit) |
+| **AC-34** | Member Permanent/Reserve tiers, admin-only filters & non-duplicating event roster import | Phase 4.5 | `20261205000400` + `import_band_members_to_event` RPC | Passing (Schema) |
+| **AC-35** | Personal Touring Documents & ATA Carnet admin read-only valuation/serial access with audit log | Phase 4.5 | `20261205000100` + `20261205000200` | Passing (Schema) |

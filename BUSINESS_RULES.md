@@ -97,3 +97,27 @@ Two options share `is_tied = true` when they have identical `(is_eligible, avail
 ### 3.3 Cross-Band Conflict Privacy (`AC-26`)
 - `user_conflicts` is strictly `user_id = auth.uid()` via RLS.
 - Inside `get_poll_recommendations()`, `known_permitted_conflict_count` counts **only** participants whose `user_privacy_settings.share_cross_band_conflict_indicator = true` (default `false`) AND never returns any conflicting band name, event title, personal event title, or time window.
+
+---
+
+## 4. Event Itinerary, Roster & Transport Integrity Rules (`AC-27`–`AC-34`)
+
+1. **Event-type scope (`AC-27`):** The Event Itinerary & Transport workspace is shown only for `event_type IN ('concert_gig', 'travel')`.
+2. **Single-date scheduling polls (`20261205000300`):** `date_time` and `event_option` polls may publish with **≥ 1** option (non-scheduling polls still require ≥ 2 options).
+3. **Time & overnight window invariants (`AC-28`):**
+   - Inactive schedule fields are always cleared (`fixed` requires `fixed_time` and NULL window fields; `window` requires `window_from`, `window_to`, `end_date` and NULL `fixed_time`).
+   - Enforced by DB `CHECK`: `end_date > activity_date OR (end_date = activity_date AND window_to > window_from)`.
+   - Ordering: `activity_date ASC`, start time (`COALESCE(fixed_time, window_from)`) `ASC`, `created_at ASC`. Overlapping activities are permitted.
+4. **Google Maps & phone links (`AC-29`):**
+   - Only `https://` Google Maps URLs (`maps.app.goo.gl`, `google.com/maps`, etc.) are accepted as verified pins.
+   - Address-only cards generate `https://www.google.com/maps/search/?api=1&query={encoded}` and are never labeled as verified pins.
+5. **Event roster isolation & guest participants (`AC-30`, `AC-34`):**
+   - `event_participants.user_id` is nullable so event-only guests/crew/technicians (`guest_full_name`) coexist with band members without mutating `band_members` or `profiles`.
+   - `import_band_members_to_event` uses `ON CONFLICT (event_id, user_id) DO NOTHING`, preventing duplicate rows or overwriting existing travel assignments.
+6. **Derived vehicle manifests & directional consistency (`AC-31`, `AC-32`):**
+   - Outbound and return modes are independent; `vehicle` mode requires a valid `event_vehicles.id` from the same `(band_id, event_id)` (composite FK), and non-`vehicle` modes clear the vehicle reference.
+   - Deleting a vehicle fires `trg_reset_assignments_on_vehicle_delete`, resetting only affected directional assignments to `unassigned` while preserving the opposite direction and all participants.
+   - Vehicle passenger manifests are derived solely from participant directional assignments; a band member linked via `event_drivers.participant_id` on that vehicle is excluded from passenger counts to prevent double-counting.
+   - Deleting a driver cascades only `event_vehicle_drivers` links (retaining vehicles); deleting a vehicle retains all drivers.
+7. **Activity participation scoping:** `participation_scope = 'all'` applies to everyone; `participation_scope = 'selected'` with 0 remaining links in `event_activity_participants` is flagged for organizer review rather than silently treated as `all`.
+

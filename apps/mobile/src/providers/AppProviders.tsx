@@ -3,6 +3,7 @@ import { useColorScheme } from 'react-native';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { Session, User } from '@supabase/supabase-js';
 import { darkColors, lightColors, type ThemeColors } from '@/theme/tokens';
+import { BandAlertHost } from '@/components/BandAlertHost';
 import { supabase } from '@/lib/supabase';
 import { fetchMyActiveBands, fetchUserPreferences } from '@/api/phase1';
 import { purgeAllUserCaches, purgeBandCache, queryKeys } from '@/lib/queryKeys';
@@ -180,7 +181,10 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider value={themeValue}>
-      <BandContext.Provider value={bandValue}>{children}</BandContext.Provider>
+      <BandContext.Provider value={bandValue}>
+        {children}
+        <BandAlertHost />
+      </BandContext.Provider>
     </ThemeContext.Provider>
   );
 }

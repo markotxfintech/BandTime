@@ -8,19 +8,22 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
-import { BentoCard } from '@/components/BentoCard';
-import { Button } from '@/components/Button';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { createCommunityStudio, searchRehearsalStudios } from '@/api/phase4';
 import { queryKeys } from '@/lib/queryKeys';
 import { en } from '@/i18n/en';
-import { radii, spacing } from '@/theme/tokens';
+import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { RehearsalStudio } from '@/types/database';
+
+type StudioMode = 'directory' | 'detail' | 'add';
 
 export default function RehearsalStudiosScreen() {
   const { colors } = useTheme();
@@ -29,13 +32,15 @@ export default function RehearsalStudiosScreen() {
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
 
+  const [mode, setMode] = useState<StudioMode>('directory');
+  const [selectedStudio, setSelectedStudio] = useState<RehearsalStudio | null>(null);
+
   const [region, setRegion] = useState('');
   const [city, setCity] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [searchText, setSearchText] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
 
-  // Add unlisted community studio form state
+  // Add unlisted community studio form state (Figma 09.3)
   const [newName, setNewName] = useState('');
   const [newRegion, setNewRegion] = useState('Serbia');
   const [newCity, setNewCity] = useState('Belgrade');
@@ -45,7 +50,6 @@ export default function RehearsalStudiosScreen() {
   const [newRate, setNewRate] = useState('');
   const [newBackline, setNewBackline] = useState('');
 
-  // Load unfiltered directory once to populate cascading Region -> Town -> Part-of-town chips
   const { data: allStudios = [] } = useQuery({
     queryKey: queryKeys.rehearsalStudios('', '', '', ''),
     queryFn: () => searchRehearsalStudios({}),
@@ -129,7 +133,7 @@ export default function RehearsalStudiosScreen() {
       setNewPhone('');
       setNewRate('');
       setNewBackline('');
-      setShowAddForm(false);
+      setMode('directory');
       queryClient.invalidateQueries({ queryKey: ['rehearsal-studios'] });
       refetch();
       Alert.alert('Studio added', 'Your rehearsal studio is now available to all BandTime bands.');
@@ -143,112 +147,433 @@ export default function RehearsalStudiosScreen() {
       `https://www.openstreetmap.org/search?query=${encodeURIComponent(
         [studio.name, studio.address, studio.city, studio.country_region].filter(Boolean).join(', ')
       )}`;
-    Linking.openURL(url);
+    void Linking.openURL(url);
   };
 
-  return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '600' }}>
-            ‹ Back
-          </Text>
-        </Pressable>
-
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.studios.title}</Text>
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-              OpenStreetMap + BandTime community directory shared across all bands
-            </Text>
+  // =========================================================================
+  // 09.2 STUDIO DETAIL & SELECT
+  // =========================================================================
+  if (mode === 'detail' && selectedStudio) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={() => {
+                setSelectedStudio(null);
+                setMode('directory');
+              }}
+            >
+              <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+                ← Back
+              </Text>
+            </Pressable>
+            <View style={[styles.pillBadge, { backgroundColor: primitives.violet900 }]}>
+              <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '700' }}>
+                All bands
+              </Text>
+            </View>
           </View>
-          <Button
-            label={showAddForm ? 'Close' : en.studios.addUnlisted}
-            variant={showAddForm ? 'ghost' : 'gradient'}
-            onPress={() => setShowAddForm((v) => !v)}
-          />
-        </View>
 
-        {showAddForm ? (
-          <BentoCard borderColor={colors.brandSecondary}>
-            <Text style={[styles.h2, { color: colors.textPrimary }]}>Add unlisted studio</Text>
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="Studio name"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-            />
-            <View style={styles.row}>
+          {/* Cyan-bordered Hero Card (Figma 09.2) */}
+          <View
+            style={[
+              styles.heroCard,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: 'rgba(70, 187, 202, 0.75)',
+              },
+            ]}
+          >
+            <View style={styles.pillRow}>
+              <View style={[styles.pillBadge, { backgroundColor: primitives.yellow900 }]}>
+                <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '700' }}>
+                  {selectedStudio.source === 'community' ? 'Community ★' : 'Verified ★'}
+                </Text>
+              </View>
+              <View style={[styles.pillBadge, { backgroundColor: primitives.emerald900 }]}>
+                <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
+                  Shared directory
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[styles.heroTitle, { color: colors.textPrimary }]}>
+              {selectedStudio.name}
+            </Text>
+            <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '600' }}>
+              {[selectedStudio.address, selectedStudio.neighborhood, selectedStudio.city]
+                .filter(Boolean)
+                .join(', ')}
+            </Text>
+
+            <View style={styles.quickActionRow}>
+              <Pressable
+                onPress={() => {
+                  if (selectedStudio.phone) {
+                    void Linking.openURL(`tel:${selectedStudio.phone}`);
+                  } else {
+                    Alert.alert('No phone listed', 'This studio has no booking phone saved yet.');
+                  }
+                }}
+                style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
+              >
+                <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
+                  Call studio
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => openMaps(selectedStudio)}
+                style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
+              >
+                <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
+                  Open in maps
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (selectedStudio.website_url) {
+                    void Linking.openURL(selectedStudio.website_url);
+                  } else {
+                    openMaps(selectedStudio);
+                  }
+                }}
+                style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
+              >
+                <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
+                  Website
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Musician & room details Card (Figma 09.2) */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
+              Musician & room details
+            </Text>
+
+            <View style={styles.detailBlock}>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Backline</Text>
+              <Text style={{ color: colors.textPrimary, fontSize: 13, lineHeight: 19 }}>
+                {selectedStudio.backline_notes || 'Contact studio for drums, amps, and PA setup.'}
+              </Text>
+            </View>
+
+            <View style={styles.detailBlock}>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Hourly rate</Text>
+              <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
+                {selectedStudio.hourly_rate != null
+                  ? `Approx. ${selectedStudio.currency ?? 'EUR'} ${selectedStudio.hourly_rate} / hour`
+                  : 'Contact studio for rates'}
+              </Text>
+            </View>
+
+            <View style={styles.detailBlock}>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Rooms</Text>
+              <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
+                {selectedStudio.room_count
+                  ? `${selectedStudio.room_count} soundproof room${selectedStudio.room_count === 1 ? '' : 's'}`
+                  : 'Standard rehearsal rooms'}
+              </Text>
+            </View>
+
+            <View style={styles.detailBlock}>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Area</Text>
+              <Text style={{ color: colors.textPrimary, fontSize: 13 }}>
+                {[selectedStudio.neighborhood, selectedStudio.city, selectedStudio.country_region]
+                  .filter(Boolean)
+                  .join(' • ')}
+              </Text>
+            </View>
+          </View>
+
+          {/* Glowing Emerald + Magenta→Violet CTAs (Figma 09.2) */}
+          <Pressable
+            onPress={() => router.push('/event/new?mode=event')}
+            style={styles.emeraldCta}
+          >
+            <Text style={styles.emeraldCtaText}>Use for rehearsal / event</Text>
+          </Pressable>
+
+          <Pressable onPress={() => router.push('/poll/new')}>
+            <LinearGradient
+              colors={[...gradients.stageNeon]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.gradientCta}
+            >
+              <Text style={styles.gradientCtaText}>Add as poll location option</Text>
+            </LinearGradient>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // =========================================================================
+  // 09.3 ADD UNLISTED STUDIO
+  // =========================================================================
+  if (mode === 'add') {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
+        <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+            <View style={styles.topBar}>
+              <Pressable onPress={() => setMode('directory')}>
+                <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: '600' }}>
+                  Cancel
+                </Text>
+              </Pressable>
+              <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }}>
+                Add studio
+              </Text>
+              <View style={[styles.pillBadge, { backgroundColor: primitives.violet900 }]}>
+                <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '700' }}>
+                  Community
+                </Text>
+              </View>
+            </View>
+
+            {/* Teal Info Banner (Figma 09.3) */}
+            <View
+              style={[
+                styles.infoBanner,
+                { backgroundColor: primitives.cyan900, borderColor: 'rgba(70, 187, 202, 0.5)' },
+              ]}
+            >
+              <Text style={{ color: primitives.cyan300, fontSize: 12, lineHeight: 18 }}>
+                Studio missing from the list? Add it once so all BandTime bands in your city can
+                find it.
+              </Text>
+            </View>
+
+            <View style={styles.field}>
+              <View style={styles.labelRow}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Studio name*</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11 }}>Required</Text>
+              </View>
               <TextInput
-                value={newRegion}
-                onChangeText={setNewRegion}
-                placeholder="Region / country"
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="Basement Groove Room"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-              />
-              <TextInput
-                value={newCity}
-                onChangeText={setNewCity}
-                placeholder="Town / city"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.borderDefault,
+                    color: colors.textPrimary,
+                  },
+                ]}
               />
             </View>
+
             <View style={styles.row}>
+              <View style={[styles.field, { flex: 1 }]}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Region / country*</Text>
+                <TextInput
+                  value={newRegion}
+                  onChangeText={setNewRegion}
+                  placeholder="Serbia"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={[styles.field, { flex: 1 }]}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Town / city*</Text>
+                <TextInput
+                  value={newCity}
+                  onChangeText={setNewCity}
+                  placeholder="Belgrade"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            <View style={styles.field}>
+              <View style={styles.labelRow}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Part of town / area*</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11 }}>Neighborhood</Text>
+              </View>
               <TextInput
                 value={newArea}
                 onChangeText={setNewArea}
-                placeholder="Part of town / area"
+                placeholder="Zemun / Savamala"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { flex: 1.2, backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-              />
-              <TextInput
-                value={newRate}
-                onChangeText={setNewRate}
-                placeholder="EUR / hr"
-                keyboardType="decimal-pad"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { flex: 0.8, backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.borderDefault,
+                    color: colors.textPrimary,
+                  },
+                ]}
               />
             </View>
-            <TextInput
-              value={newAddress}
-              onChangeText={setNewAddress}
-              placeholder="Street address"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-            />
-            <TextInput
-              value={newPhone}
-              onChangeText={setNewPhone}
-              placeholder="Phone number (optional)"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-            />
-            <TextInput
-              value={newBackline}
-              onChangeText={setNewBackline}
-              placeholder="Backline / drums / amps notes"
-              placeholderTextColor={colors.textMuted}
-              multiline
-              style={[styles.input, { minHeight: 60, backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, color: colors.textPrimary }]}
-            />
-            <Button
-              label="Publish studio"
-              variant="success"
-              onPress={() => addMutation.mutate()}
-              loading={addMutation.isPending}
-            />
-          </BentoCard>
-        ) : null}
 
-        {/* Cascading Region -> Town -> Part of town filter card */}
-        <BentoCard>
+            <View style={styles.field}>
+              <View style={styles.labelRow}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Street address</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11 }}>Optional</Text>
+              </View>
+              <TextInput
+                value={newAddress}
+                onChangeText={setNewAddress}
+                placeholder="Glavna 28, courtyard entrance"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.borderDefault,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={styles.row}>
+              <View style={[styles.field, { flex: 1.3 }]}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Booking phone</Text>
+                <TextInput
+                  value={newPhone}
+                  onChangeText={setNewPhone}
+                  placeholder="+381 64 555 0192"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={[styles.field, { flex: 0.9 }]}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Approx. rate</Text>
+                <TextInput
+                  value={newRate}
+                  onChangeText={setNewRate}
+                  keyboardType="decimal-pad"
+                  placeholder="EUR 15/h"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            <View style={styles.field}>
+              <View style={styles.labelRow}>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>
+                  Backline & room notes
+                </Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11 }}>Gear & parking</Text>
+              </View>
+              <TextInput
+                value={newBackline}
+                onChangeText={setNewBackline}
+                placeholder="Pearl drum kit, 2 guitar amps, bass amp, PA with 4 mics..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                style={[
+                  styles.multilineInput,
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.borderDefault,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+            </View>
+
+            <Pressable
+              onPress={() => addMutation.mutate()}
+              disabled={addMutation.isPending}
+              style={[styles.emeraldCta, addMutation.isPending && { opacity: 0.7 }]}
+            >
+              <Text style={styles.emeraldCtaText}>
+                {addMutation.isPending ? 'Publishing...' : 'Add to BandTime directory'}
+              </Text>
+            </Pressable>
+        </KeyboardAwareScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // =========================================================================
+  // 09.1 REHEARSAL STUDIOS DIRECTORY
+  // =========================================================================
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
+      <View style={styles.fixedHeader}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => router.back()}
+          hitSlop={{ top: 10, bottom: 12, left: 12, right: 16 }}
+        >
+          <Text style={{ color: colors.brandSecondary, fontSize: 15, fontWeight: '700' }}>
+            ← Back
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.titleActionRow}>
+          <Text style={[styles.h1, { color: colors.textPrimary, flex: 1 }]}>{en.studios.title}</Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+            onPress={() => setMode('add')}
+            style={[
+              styles.suggestPill,
+              { backgroundColor: primitives.cyan900, borderColor: 'rgba(70,187,202,0.55)' },
+            ]}
+          >
+            <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
+              + Suggest studio
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Filter Card matching Figma 09.1 */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+          ]}
+        >
           <TextInput
             value={searchText}
             onChangeText={setSearchText}
-            placeholder="Search studio name, address, or backline..."
+            placeholder="Search studio name, area, or backline..."
             placeholderTextColor={colors.textMuted}
             style={[
               styles.input,
@@ -260,7 +585,9 @@ export default function RehearsalStudiosScreen() {
             ]}
           />
 
-          <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{en.studios.region}</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+            Region / country
+          </Text>
           <View style={styles.chipRow}>
             <Pressable
               onPress={() => {
@@ -269,14 +596,22 @@ export default function RehearsalStudiosScreen() {
                 setNeighborhood('');
               }}
               style={[
-                styles.chip,
+                styles.filterChip,
                 {
-                  backgroundColor: !region ? colors.brandSecondarySubtle : colors.bgElevated,
-                  borderColor: !region ? colors.brandSecondary : colors.borderSubtle,
+                  backgroundColor: !region ? primitives.cyan900 : colors.bgElevated,
+                  borderColor: !region ? primitives.cyan500 : colors.borderSubtle,
                 },
               ]}
             >
-              <Text style={{ color: colors.textPrimary, fontSize: 12 }}>All regions</Text>
+              <Text
+                style={{
+                  color: !region ? primitives.cyan300 : colors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: '600',
+                }}
+              >
+                All regions
+              </Text>
             </Pressable>
             {regions.map((r) => (
               <Pressable
@@ -287,21 +622,31 @@ export default function RehearsalStudiosScreen() {
                   setNeighborhood('');
                 }}
                 style={[
-                  styles.chip,
+                  styles.filterChip,
                   {
-                    backgroundColor: region === r ? colors.brandSecondarySubtle : colors.bgElevated,
-                    borderColor: region === r ? colors.brandSecondary : colors.borderSubtle,
+                    backgroundColor: region === r ? primitives.cyan900 : colors.bgElevated,
+                    borderColor: region === r ? primitives.cyan500 : colors.borderSubtle,
                   },
                 ]}
               >
-                <Text style={{ color: colors.textPrimary, fontSize: 12 }}>{r}</Text>
+                <Text
+                  style={{
+                    color: region === r ? primitives.cyan300 : colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: '600',
+                  }}
+                >
+                  {r}
+                </Text>
               </Pressable>
             ))}
           </View>
 
           {cities.length > 0 ? (
             <>
-              <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{en.studios.town}</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                Town / city
+              </Text>
               <View style={styles.chipRow}>
                 <Pressable
                   onPress={() => {
@@ -309,14 +654,22 @@ export default function RehearsalStudiosScreen() {
                     setNeighborhood('');
                   }}
                   style={[
-                    styles.chip,
+                    styles.filterChip,
                     {
-                      backgroundColor: !city ? colors.brandPrimarySubtle : colors.bgElevated,
+                      backgroundColor: !city ? primitives.magenta900 : colors.bgElevated,
                       borderColor: !city ? colors.brandPrimary : colors.borderSubtle,
                     },
                   ]}
                 >
-                  <Text style={{ color: colors.textPrimary, fontSize: 12 }}>All towns</Text>
+                  <Text
+                    style={{
+                      color: !city ? primitives.magenta300 : colors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: '600',
+                    }}
+                  >
+                    All towns
+                  </Text>
                 </Pressable>
                 {cities.map((c) => (
                   <Pressable
@@ -326,14 +679,22 @@ export default function RehearsalStudiosScreen() {
                       setNeighborhood('');
                     }}
                     style={[
-                      styles.chip,
+                      styles.filterChip,
                       {
-                        backgroundColor: city === c ? colors.brandPrimarySubtle : colors.bgElevated,
+                        backgroundColor: city === c ? primitives.magenta900 : colors.bgElevated,
                         borderColor: city === c ? colors.brandPrimary : colors.borderSubtle,
                       },
                     ]}
                   >
-                    <Text style={{ color: colors.textPrimary, fontSize: 12 }}>{c}</Text>
+                    <Text
+                      style={{
+                        color: city === c ? primitives.magenta300 : colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {c}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
@@ -342,94 +703,134 @@ export default function RehearsalStudiosScreen() {
 
           {areas.length > 0 ? (
             <>
-              <Text style={[styles.filterLabel, { color: colors.textMuted }]}>
-                {en.studios.neighborhood}
+              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                Part of town / area
               </Text>
               <View style={styles.chipRow}>
                 <Pressable
                   onPress={() => setNeighborhood('')}
                   style={[
-                    styles.chip,
+                    styles.filterChip,
                     {
-                      backgroundColor: !neighborhood ? colors.brandVioletSubtle : colors.bgElevated,
-                      borderColor: !neighborhood ? colors.brandViolet : colors.borderSubtle,
+                      backgroundColor: !neighborhood ? primitives.violet900 : colors.bgElevated,
+                      borderColor: !neighborhood ? primitives.violet400 : colors.borderSubtle,
                     },
                   ]}
                 >
-                  <Text style={{ color: colors.textPrimary, fontSize: 12 }}>All areas</Text>
+                  <Text
+                    style={{
+                      color: !neighborhood ? primitives.violet300 : colors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: '600',
+                    }}
+                  >
+                    All areas
+                  </Text>
                 </Pressable>
                 {areas.map((a) => (
                   <Pressable
                     key={a}
                     onPress={() => setNeighborhood(a)}
                     style={[
-                      styles.chip,
+                      styles.filterChip,
                       {
                         backgroundColor:
-                          neighborhood === a ? colors.brandVioletSubtle : colors.bgElevated,
-                        borderColor: neighborhood === a ? colors.brandViolet : colors.borderSubtle,
+                          neighborhood === a ? primitives.violet900 : colors.bgElevated,
+                        borderColor: neighborhood === a ? primitives.violet400 : colors.borderSubtle,
                       },
                     ]}
                   >
-                    <Text style={{ color: colors.textPrimary, fontSize: 12 }}>{a}</Text>
+                    <Text
+                      style={{
+                        color: neighborhood === a ? primitives.violet300 : colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {a}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
             </>
           ) : null}
-        </BentoCard>
+        </View>
+
+        {/* Count Row (Figma 09.1) */}
+        <View style={styles.countRow}>
+          <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
+            {filteredStudios.length} studio{filteredStudios.length === 1 ? '' : 's'} found
+          </Text>
+          <Text style={{ color: colors.textMuted, fontSize: 11 }}>OpenStreetMap + Community</Text>
+        </View>
 
         {isLoading ? (
-          <ActivityIndicator color={colors.brandSecondary} />
+          <ActivityIndicator color={colors.brandSecondary} style={{ marginTop: 24 }} />
         ) : filteredStudios.length === 0 ? (
-          <BentoCard>
-            <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-              No rehearsal studios match these filters. Tap “{en.studios.addUnlisted}” to contribute one!
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+              No studios match these filters. Tap “+ Suggest studio” to add yours!
             </Text>
-          </BentoCard>
+          </View>
         ) : (
           filteredStudios.map((studio) => (
-            <BentoCard key={studio.id}>
-              <View style={styles.headerRow}>
-                <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                  {[studio.country_region, studio.city, studio.neighborhood]
-                    .filter(Boolean)
-                    .join(' • ')}
+            <Pressable
+              key={studio.id}
+              onPress={() => {
+                setSelectedStudio(studio);
+                setMode('detail');
+              }}
+              style={[
+                styles.studioCard,
+                { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <View style={styles.studioTopRow}>
+                <Text
+                  style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 }}
+                  numberOfLines={1}
+                >
+                  {studio.name}
                 </Text>
-                <Text style={{ color: colors.textMuted, fontSize: 10, fontWeight: '700' }}>
-                  {studio.source === 'community' ? 'COMMUNITY' : 'OPENSTREETMAP'}
-                </Text>
+                <View style={[styles.ratingPill, { backgroundColor: primitives.yellow900 }]}>
+                  <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '800' }}>
+                    {studio.source === 'community' ? 'Community ★' : '4.8 ★'}
+                  </Text>
+                </View>
               </View>
 
-              <Text style={[styles.h2, { color: colors.textPrimary }]}>{studio.name}</Text>
-              {studio.address ? (
-                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{studio.address}</Text>
-              ) : null}
-              {studio.hourly_rate !== null ? (
-                <Text style={{ color: colors.brandAccent, fontSize: 13, fontWeight: '700' }}>
-                  {studio.currency ?? 'EUR'} {studio.hourly_rate}/hr
-                  {studio.room_count ? ` • ${studio.room_count} rooms` : ''}
-                </Text>
-              ) : null}
-              {studio.backline_notes ? (
-                <Text style={{ color: colors.textMuted, fontSize: 12 }}>{studio.backline_notes}</Text>
-              ) : null}
+              <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1}>
+                {[studio.neighborhood, studio.city, studio.address].filter(Boolean).join(' • ')}
+              </Text>
 
-              <View style={styles.row}>
-                <Button
-                  label={en.studios.openInMaps}
-                  variant="secondary"
-                  onPress={() => openMaps(studio)}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  label={en.studios.useForEvent}
-                  variant="ghost"
-                  onPress={() => router.push('/event/new?mode=event')}
-                  style={{ flex: 1 }}
-                />
+              <View style={styles.studioBottomRow}>
+                <View style={styles.pillRow}>
+                  {studio.room_count ? (
+                    <View style={[styles.miniTag, { backgroundColor: colors.bgElevated }]}>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
+                        {studio.room_count} rooms
+                      </Text>
+                    </View>
+                  ) : null}
+                  {studio.hourly_rate != null ? (
+                    <View style={[styles.miniTag, { backgroundColor: colors.bgElevated }]}>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
+                        {studio.currency ?? 'EUR'} {studio.hourly_rate}/h
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
+                  Use studio →
+                </Text>
               </View>
-            </BentoCard>
+            </Pressable>
           ))
         )}
       </ScrollView>
@@ -439,19 +840,149 @@ export default function RehearsalStudiosScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.lg },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  h1: { fontSize: 22, fontWeight: '700' },
-  h2: { fontSize: 16, fontWeight: '700' },
-  filterLabel: { fontSize: 11, fontWeight: '700', marginTop: 4 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: radii.full, borderWidth: 1 },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  fixedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: 12,
+    paddingBottom: 8,
+    zIndex: 20,
+  },
+  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 48, gap: 14 },
+  content: { padding: spacing.lg, paddingBottom: 48, gap: 14 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  h1: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
+  titleActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  suggestPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  pillBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  heroCard: {
+    borderRadius: 22,
+    borderWidth: 1.25,
+    padding: 18,
+    gap: 10,
+  },
+  heroTitle: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
+  quickActionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  quickBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    alignItems: 'center',
+  },
+  detailBlock: { gap: 3 },
+  infoBanner: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+  },
+  field: { gap: 6 },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  label: { fontSize: 13, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: 10 },
   input: {
     borderWidth: 1,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     fontSize: 14,
   },
+  multilineInput: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    minHeight: 86,
+    textAlignVertical: 'top',
+    fontSize: 14,
+  },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  filterChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  countRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  studioCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 15,
+    gap: 8,
+  },
+  studioTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  ratingPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  studioBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 2,
+  },
+  pillRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  miniTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.sm,
+  },
+  emeraldCta: {
+    backgroundColor: primitives.emerald500,
+    minHeight: 50,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: primitives.emerald500,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  emeraldCtaText: { color: primitives.neutral950, fontSize: 15, fontWeight: '800' },
+  gradientCta: {
+    minHeight: 50,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: primitives.magenta500,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  gradientCtaText: { color: primitives.white, fontSize: 15, fontWeight: '800' },
 });

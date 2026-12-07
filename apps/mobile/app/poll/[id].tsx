@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
-import { BentoCard } from '@/components/BentoCard';
 import { Button } from '@/components/Button';
 import {
   closeBandPoll,
@@ -23,10 +22,20 @@ import {
   submitPollVote,
 } from '@/api/phase2';
 import { queryKeys } from '@/lib/queryKeys';
-import { AVAILABILITY_OPTIONS, formatShortDate, formatTimeRange } from '@/lib/scheduling';
+import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
-import { radii, spacing } from '@/theme/tokens';
+import { primitives, radii, spacing } from '@/theme/tokens';
 import type { AvailabilityVote, PollRecommendation } from '@/types/database';
+
+const COMPACT_AVAILABILITY: ReadonlyArray<{
+  value: AvailabilityVote;
+  shortLabel: string;
+}> = [
+  { value: 'preferred', shortLabel: 'Pref' },
+  { value: 'available', shortLabel: 'Avail' },
+  { value: 'maybe', shortLabel: 'Maybe' },
+  { value: 'unavailable', shortLabel: 'No' },
+];
 
 export default function PollDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -128,7 +137,20 @@ export default function PollDetailScreen() {
 
   const isPreliminary = recommendations.some((r) => r.is_preliminary === true);
   const resultsHidden = recommendations.some((r) => r.results_hidden === true);
-  const hasEligibleOption = recommendations.some((r) => r.has_eligible_option === true);
+  const topRecommendation =
+    recommendations.find((r) => r.is_eligible === true) ?? recommendations[0] ?? null;
+
+  // Keep poll options in stable chronological / creation order so cards NEVER jump when voting
+  const orderedOptions = useMemo(() => {
+    return [...recommendations].sort((a, b) => {
+      if (a.start_at && b.start_at) {
+        const diff = new Date(a.start_at).getTime() - new Date(b.start_at).getTime();
+        if (diff !== 0) return diff;
+      }
+      return a.sort_order - b.sort_order;
+    });
+  }, [recommendations]);
+
   const canVote =
     detail?.poll.status === 'open' &&
     (!detail.poll.deadline_at || new Date(detail.poll.deadline_at).getTime() > Date.now());
@@ -136,52 +158,95 @@ export default function PollDetailScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '600' }}>
-            ‹ Back
-          </Text>
-        </Pressable>
+        {/* Top Bar matching Figma 04.2: ← Polls | Preliminary yellow pill */}
+        <View style={styles.topBar}>
+          <Pressable onPress={() => router.back()} hitSlop={10}>
+            <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+              ← Back
+            </Text>
+          </Pressable>
+          {detail ? (
+            <View
+              style={[
+                styles.statusPill,
+                {
+                  backgroundColor:
+                    detail.poll.status === 'resolved'
+                      ? primitives.emerald900
+                      : primitives.yellow900,
+                  borderColor:
+                    detail.poll.status === 'resolved'
+                      ? primitives.emerald500
+                      : primitives.yellow500,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color:
+                    detail.poll.status === 'resolved'
+                      ? primitives.emerald400
+                      : primitives.yellow300,
+                  fontSize: 11,
+                  fontWeight: '700',
+                }}
+              >
+                {detail.poll.status === 'open' && isPreliminary
+                  ? 'Preliminary'
+                  : detail.poll.status.charAt(0).toUpperCase() + detail.poll.status.slice(1)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
         {detailLoading || recLoading ? (
-          <ActivityIndicator color={colors.brandPrimary} />
+          <ActivityIndicator color={colors.brandSecondary} style={{ marginTop: 40 }} />
         ) : detailError || !detail ? (
-          <BentoCard>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
             <Text style={{ color: colors.statusDanger, fontSize: 14 }}>
               Could not load this poll.
             </Text>
             <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
-          </BentoCard>
+          </View>
         ) : (
           <>
-            <BentoCard borderColor={colors.brandPrimary}>
-              <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700' }}>
-                {detail.poll.status.toUpperCase()} • {detail.poll.voting_mode.replace('_', ' ')}
-              </Text>
+            {/* Poll Title & Rules Subtitle (Figma 04.2) */}
+            <View style={{ gap: 4 }}>
               <Text style={[styles.h1, { color: colors.textPrimary }]}>{detail.poll.title}</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                {en.brand.pollSubheadline}
+                {detail.poll.min_attendance ? ` • Min ${detail.poll.min_attendance} available` : ''}
+                {detail.poll.deadline_at ? ` • Closes ${formatShortDate(detail.poll.deadline_at)}` : ''}
+              </Text>
               {detail.poll.description ? (
-                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>
                   {detail.poll.description}
                 </Text>
               ) : null}
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                {detail.poll.deadline_at
-                  ? `Closes ${formatShortDate(detail.poll.deadline_at)}`
-                  : 'Open until resolved'}
-                {detail.poll.min_attendance ? ` • Min attendance: ${detail.poll.min_attendance}` : ''}
-              </Text>
-              {detail.poll.resolved_event_id ? (
-                <Button
-                  label="Open confirmed event"
-                  variant="success"
-                  onPress={() => router.push(`/event/${detail.poll.resolved_event_id}`)}
-                />
-              ) : null}
-            </BentoCard>
+            </View>
 
-            {/* Preliminary / hidden / no-suitable-option notices */}
+            {detail.poll.resolved_event_id ? (
+              <Pressable
+                onPress={() => router.push(`/event/${detail.poll.resolved_event_id}`)}
+                style={styles.emeraldCta}
+              >
+                <Text style={styles.emeraldCtaText}>Open confirmed event →</Text>
+              </Pressable>
+            ) : null}
+
             {resultsHidden ? (
-              <BentoCard borderColor={colors.brandViolet}>
-                <Text style={{ color: colors.brandViolet, fontSize: 13, fontWeight: '600' }}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.bgSurface, borderColor: primitives.violet500 },
+                ]}
+              >
+                <Text style={{ color: primitives.violet300, fontSize: 13, fontWeight: '700' }}>
                   {detail.poll.results_visibility === 'after_close'
                     ? en.polls.resultsHiddenAfterClose
                     : en.polls.resultsHiddenAfterVote}
@@ -192,117 +257,134 @@ export default function PollDetailScreen() {
                     {recommendations[0].total_participants} band members voted.
                   </Text>
                 ) : null}
-              </BentoCard>
-            ) : (
-              <>
-                {isPreliminary ? (
-                  <BentoCard
-                    borderColor={colors.statusWarning}
-                    style={{ backgroundColor: colors.statusWarningBg }}
-                  >
-                    <Text style={{ color: colors.statusWarning, fontSize: 13, fontWeight: '700' }}>
-                      {en.polls.preliminary}
-                    </Text>
-                  </BentoCard>
-                ) : null}
-                {recommendations.length > 0 && !hasEligibleOption ? (
-                  <BentoCard
-                    borderColor={colors.statusDanger}
-                    style={{ backgroundColor: colors.statusDangerBg }}
-                  >
-                    <Text style={{ color: colors.statusDanger, fontSize: 13, fontWeight: '700' }}>
-                      {en.polls.noSuitableOption}
-                    </Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                      Closest options are shown below with their unmet requirements.
-                    </Text>
-                  </BentoCard>
-                ) : null}
-              </>
-            )}
+              </View>
+            ) : null}
 
-            {/* Option cards with voting & server-computed ranking */}
-            {recommendations.map((rec) => {
+            {/* Option Cards in stable chronological / creation order (Figma 04.2) */}
+            {orderedOptions.map((rec) => {
               const myVote = myVoteForOption(rec.option_id);
               const isWinner = detail.poll.resolved_option_id === rec.option_id;
               const isBest = !rec.results_hidden && rec.rank_order === 1 && rec.is_eligible === true;
+              const isIneligible = !rec.results_hidden && rec.is_eligible === false;
+
+              const dateTitle =
+                rec.start_at && rec.end_at
+                  ? `${formatShortDate(rec.start_at)} • ${formatTimeRange(rec.start_at, rec.end_at)}`
+                  : rec.label;
 
               return (
-                <BentoCard
+                <View
                   key={rec.option_id}
-                  borderColor={
-                    isWinner
-                      ? colors.statusSuccess
-                      : isBest
-                      ? colors.brandSecondary
-                      : colors.borderSubtle
-                  }
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor:
+                        isWinner || isBest
+                          ? primitives.emerald500
+                          : colors.borderSubtle,
+                      borderWidth: isWinner || isBest ? 1.5 : 1,
+                    },
+                  ]}
                 >
-                  <View style={styles.optTop}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={[styles.h2, { color: colors.textPrimary }]}>{rec.label}</Text>
-                      {rec.start_at && rec.end_at ? (
-                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                          {formatShortDate(rec.start_at)} • {formatTimeRange(rec.start_at, rec.end_at)}
-                        </Text>
-                      ) : null}
-                      {rec.location_name ? (
-                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                          {rec.location_name}
-                        </Text>
-                      ) : null}
+                  <View style={styles.optTopRow}>
+                    <View style={styles.pillRow}>
+                      {isWinner ? (
+                        <View style={[styles.tagPill, { backgroundColor: primitives.emerald900 }]}>
+                          <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
+                            Confirmed winner
+                          </Text>
+                        </View>
+                      ) : isBest ? (
+                        <View style={[styles.tagPill, { backgroundColor: primitives.emerald900 }]}>
+                          <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
+                            Recommended • Eligible
+                          </Text>
+                        </View>
+                      ) : isIneligible ? (
+                        <View style={[styles.tagPill, { backgroundColor: primitives.coral900 }]}>
+                          <Text style={{ color: primitives.coral400, fontSize: 11, fontWeight: '700' }}>
+                            Ineligible
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={[styles.tagPill, { backgroundColor: colors.bgElevated }]}>
+                          <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                            Eligible
+                          </Text>
+                        </View>
+                      )}
                     </View>
-                    {isWinner ? (
-                      <View style={[styles.badge, { backgroundColor: colors.statusSuccessBg }]}>
-                        <Text style={{ color: colors.statusSuccess, fontSize: 11, fontWeight: '700' }}>
-                          Confirmed
-                        </Text>
-                      </View>
-                    ) : isBest ? (
-                      <View style={[styles.badge, { backgroundColor: colors.brandSecondarySubtle }]}>
-                        <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                          Best match
-                        </Text>
-                      </View>
+
+                    {!rec.results_hidden ? (
+                      <Text
+                        style={{
+                          color: isBest || isWinner ? primitives.yellow300 : colors.textMuted,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}
+                      >
+                        Score {rec.score ?? 0}
+                      </Text>
                     ) : null}
                   </View>
 
-                  {!rec.results_hidden ? (
-                    <View style={styles.metricsWrap}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                        Score: {rec.score ?? 0} • Available: {rec.available_count ?? 0} • Maybe:{' '}
-                        {rec.maybe_count ?? 0} • Pending: {rec.pending_count ?? 0}
-                      </Text>
-                      {rec.is_tied ? (
-                        <Text style={{ color: colors.brandAccent, fontSize: 11, fontWeight: '700' }}>
-                          {en.polls.tied}
-                        </Text>
-                      ) : null}
-                      {(rec.known_permitted_conflict_count ?? 0) > 0 ? (
-                        <Text style={{ color: colors.statusWarning, fontSize: 11, fontWeight: '600' }}>
-                          {rec.known_permitted_conflict_count} member(s) flagged a schedule conflict
-                        </Text>
-                      ) : null}
-                      {rec.unmet_requirements.length > 0 ? (
-                        <Text style={{ color: colors.statusDanger, fontSize: 12 }}>
-                          {rec.unmet_requirements.join(' • ')}
-                        </Text>
-                      ) : null}
-                    </View>
+                  <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                    {dateTitle}
+                  </Text>
+                  {rec.start_at && rec.label && rec.label !== dateTitle ? (
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                      {rec.label}
+                      {rec.location_name ? ` • ${rec.location_name}` : ''}
+                    </Text>
                   ) : null}
 
-                  {/* Voting controls */}
+                  {!rec.results_hidden ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      {rec.available_count ?? 0} available • {rec.maybe_count ?? 0} maybe •{' '}
+                      {rec.pending_count ?? 0} pending
+                    </Text>
+                  ) : null}
+
+                  {!rec.results_hidden && rec.unmet_requirements.length > 0 ? (
+                    <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '600' }}>
+                      Unmet: {rec.unmet_requirements.join(' • ')}
+                    </Text>
+                  ) : null}
+
+                  {/* 4 Compact Vote Pills in 1 Row (Figma 04.2: Pref / Avail / Maybe / No) */}
                   {canVote ? (
                     detail.poll.voting_mode === 'availability' ? (
                       <View style={styles.voteRow}>
-                        {AVAILABILITY_OPTIONS.map((opt) => {
+                        {COMPACT_AVAILABILITY.map((opt) => {
                           const selected = myVote?.availability === opt.value;
-                          const activeColor =
-                            opt.value === 'preferred' || opt.value === 'available'
-                              ? colors.statusSuccess
+                          const count =
+                            opt.value === 'preferred'
+                              ? null
+                              : opt.value === 'available'
+                              ? rec.available_count
                               : opt.value === 'maybe'
-                              ? colors.statusWarning
-                              : colors.statusDanger;
+                              ? rec.maybe_count
+                              : rec.unavailable_count;
+
+                          const activeBg =
+                            opt.value === 'preferred'
+                              ? primitives.cyan400
+                              : opt.value === 'available'
+                              ? primitives.emerald500
+                              : opt.value === 'maybe'
+                              ? primitives.amber500
+                              : primitives.coral500;
+
+                          const idleTextColor =
+                            opt.value === 'preferred'
+                              ? primitives.cyan300
+                              : opt.value === 'available'
+                              ? primitives.emerald400
+                              : opt.value === 'maybe'
+                              ? primitives.amber400
+                              : primitives.coral400;
+
                           return (
                             <Pressable
                               key={opt.value}
@@ -313,21 +395,29 @@ export default function PollDetailScreen() {
                                 })
                               }
                               style={[
-                                styles.voteChip,
+                                styles.votePill,
                                 {
-                                  backgroundColor: selected ? activeColor : colors.bgElevated,
-                                  borderColor: selected ? activeColor : colors.borderDefault,
+                                  backgroundColor: selected ? activeBg : colors.bgElevated,
+                                  borderColor: selected ? activeBg : colors.borderSubtle,
                                 },
                               ]}
                             >
                               <Text
                                 style={{
-                                  color: selected ? colors.textInverse : colors.textPrimary,
+                                  color: selected
+                                    ? opt.value === 'unavailable'
+                                      ? primitives.white
+                                      : primitives.neutral950
+                                    : idleTextColor,
                                   fontSize: 11,
                                   fontWeight: '700',
                                 }}
+                                numberOfLines={1}
                               >
-                                {opt.label}
+                                {opt.shortLabel}
+                                {!rec.results_hidden && typeof count === 'number'
+                                  ? ` (${count})`
+                                  : ''}
                               </Text>
                             </Pressable>
                           );
@@ -335,7 +425,7 @@ export default function PollDetailScreen() {
                       </View>
                     ) : (
                       <Button
-                        label={myVote ? 'Selected' : 'Vote for this option'}
+                        label={myVote ? 'Selected ✓' : 'Vote for this option'}
                         variant={myVote ? 'success' : 'secondary'}
                         onPress={() =>
                           voteMutation.mutate({ optionId: rec.option_id, availability: null })
@@ -345,47 +435,70 @@ export default function PollDetailScreen() {
                     )
                   ) : null}
 
-                  {/* Admin Resolve CTA */}
+                  {/* Secondary admin resolve button on non-top options */}
                   {isAdmin &&
                   (detail.poll.status === 'open' || detail.poll.status === 'closed') &&
-                  !rec.results_hidden ? (
-                    <Button
-                      label={
-                        rec.is_eligible === false
-                          ? en.polls.overrideIneligible
-                          : en.polls.resolvePoll
-                      }
-                      variant={rec.is_eligible === false ? 'ghost' : 'success'}
+                  !rec.results_hidden &&
+                  topRecommendation?.option_id !== rec.option_id ? (
+                    <Pressable
                       onPress={() => handleResolveTap(rec)}
-                      loading={resolveMutation.isPending}
-                    />
+                      style={[
+                        styles.subtleResolveBtn,
+                        { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault },
+                      ]}
+                    >
+                      <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                        {rec.is_eligible === false ? 'Confirm slot anyway' : 'Confirm this slot'}
+                      </Text>
+                    </Pressable>
                   ) : null}
-                </BentoCard>
+                </View>
               );
             })}
 
-            {/* Admin draft/open lifecycle controls */}
-            {isAdmin && (detail.poll.status === 'draft' || detail.poll.status === 'open') ? (
-              <BentoCard>
-                <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-                  Admin controls
+            {/* Full-width Glowing Emerald CTA (Figma 04.2: Confirm event) */}
+            {isAdmin &&
+            topRecommendation &&
+            (detail.poll.status === 'open' || detail.poll.status === 'closed') &&
+            !resultsHidden ? (
+              <Pressable
+                onPress={() => handleResolveTap(topRecommendation)}
+                disabled={resolveMutation.isPending}
+                style={[styles.emeraldCta, resolveMutation.isPending && { opacity: 0.7 }]}
+              >
+                <Text style={styles.emeraldCtaText}>
+                  {resolveMutation.isPending
+                    ? 'Confirming event...'
+                    : `Confirm event (${
+                        topRecommendation.start_at
+                          ? formatShortDate(topRecommendation.start_at)
+                          : topRecommendation.label
+                      })`}
                 </Text>
+              </Pressable>
+            ) : null}
+
+            {/* Admin draft/close controls */}
+            {isAdmin && (detail.poll.status === 'draft' || detail.poll.status === 'open') ? (
+              <View style={styles.adminRow}>
                 {detail.poll.status === 'draft' ? (
                   <Button
                     label={en.polls.publishPoll}
                     variant="gradient"
                     onPress={() => publishMutation.mutate()}
                     loading={publishMutation.isPending}
+                    style={{ flex: 1 }}
                   />
                 ) : (
                   <Button
                     label={en.polls.closePoll}
-                    variant="danger"
+                    variant="ghost"
                     onPress={() => closeMutation.mutate()}
                     loading={closeMutation.isPending}
+                    style={{ flex: 1 }}
                   />
                 )}
-              </BentoCard>
+              </View>
             ) : null}
           </>
         )}
@@ -396,20 +509,74 @@ export default function PollDetailScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.lg },
-  h1: { fontSize: 22, fontWeight: '700' },
-  h2: { fontSize: 16, fontWeight: '700' },
-  optTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full },
-  metricsWrap: { gap: 4 },
-  voteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  voteChip: {
-    flexGrow: 1,
-    minWidth: '22%',
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+  content: { padding: spacing.lg, paddingBottom: 48, gap: 14 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  statusPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  h1: { fontSize: 23, fontWeight: '800', letterSpacing: -0.3 },
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 8,
+  },
+  optTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pillRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  tagPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  optionTitle: { fontSize: 17, fontWeight: '700', letterSpacing: -0.2 },
+  voteRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 4,
+  },
+  votePill: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
     borderRadius: radii.md,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
+  subtleResolveBtn: {
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  emeraldCta: {
+    backgroundColor: primitives.emerald500,
+    minHeight: 50,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: primitives.emerald500,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  emeraldCtaText: {
+    color: primitives.neutral950,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  adminRow: { flexDirection: 'row', gap: 10 },
 });

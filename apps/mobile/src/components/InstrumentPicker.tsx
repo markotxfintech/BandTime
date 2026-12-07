@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { ChevronDown, Plus, X } from 'lucide-react-native';
 import { useTheme } from '@/providers/AppProviders';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { PRESET_INSTRUMENTS, type InstrumentEntry } from '@/lib/validation';
 import { radii, spacing } from '@/theme/tokens';
 import { en } from '@/i18n/en';
@@ -134,16 +135,24 @@ export function InstrumentPicker({ entries, onChange }: InstrumentPickerProps) {
       >
         <Plus size={14} color={colors.brandSecondary} />
         <Text style={[styles.addChipText, { color: colors.brandSecondary }]}>
-          {en.onboarding.addMoreInstrument}
+          {en.onboarding.addMoreInstrument.replace(/^\+\s*/, '')}
         </Text>
       </Pressable>
 
-      <Modal visible={openIndex !== null} transparent animationType="slide">
-        <Pressable style={styles.modalBackdrop} onPress={() => setOpenIndex(null)}>
+      <Modal
+        visible={openIndex !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setOpenIndex(null)}
+      >
+        <ModalBackdrop align="bottom" onPress={() => setOpenIndex(null)}>
           <View
             style={[
               styles.modalSheet,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderDefault },
+              {
+                backgroundColor: modalSurfaceColors.background,
+                borderColor: modalSurfaceColors.border,
+              },
             ]}
           >
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
@@ -177,7 +186,7 @@ export function InstrumentPicker({ entries, onChange }: InstrumentPickerProps) {
               ))}
             </ScrollView>
           </View>
-        </Pressable>
+        </ModalBackdrop>
       </Modal>
     </View>
   );

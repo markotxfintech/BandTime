@@ -82,11 +82,14 @@ export interface BandMembershipSummary {
   band: Band;
 }
 
+export type MemberTier = 'permanent' | 'reserve';
+
 export interface BandDirectoryMember {
   member_id: string;
   user_id: string;
   role: BandRole;
   status: MembershipStatus;
+  member_tier: MemberTier;
   musical_roles: string[];
   joined_at: string;
   first_name: string;
@@ -154,6 +157,9 @@ export interface BandEvent {
   location_name: string | null;
   location_address: string | null;
   location_map_url: string | null;
+  departure_city: string | null;
+  destination_city: string | null;
+  logistics_notes: string | null;
   description: string | null;
   source_poll_id: string | null;
   event_version: number;
@@ -166,11 +172,38 @@ export interface BandEvent {
   updated_at: string;
 }
 
+export type ItineraryActivityType =
+  | 'assembly'
+  | 'departure'
+  | 'travel'
+  | 'accommodation'
+  | 'soundcheck'
+  | 'meal'
+  | 'concert'
+  | 'return_departure'
+  | 'arrival'
+  | 'other';
+
+export type ItineraryTimeType = 'fixed' | 'window';
+export type ItineraryParticipationScope = 'all' | 'selected';
+export type EventVehicleType = 'car' | 'van' | 'minibus' | 'bus' | 'truck' | 'other';
+export type TravelArrangementMode = 'vehicle' | 'own' | 'other' | 'unassigned';
+export type TravelDirection = 'outbound' | 'return';
+
 export interface EventParticipant {
   id: string;
   band_id: string;
   event_id: string;
-  user_id: string;
+  user_id: string | null;
+  guest_full_name?: string | null;
+  event_role?: string | null;
+  event_phone?: string | null;
+  outbound_mode?: TravelArrangementMode;
+  outbound_vehicle_id?: string | null;
+  outbound_notes?: string | null;
+  return_mode?: TravelArrangementMode;
+  return_vehicle_id?: string | null;
+  return_notes?: string | null;
   is_required: boolean;
   rsvp_status: RsvpStatus;
   rsvp_note: string | null;
@@ -180,7 +213,53 @@ export interface EventParticipant {
     first_name: string;
     last_name: string;
     nickname: string | null;
-  };
+    instruments?: string[];
+  } | null;
+}
+
+export interface EventItineraryActivity {
+  id: string;
+  band_id: string;
+  event_id: string;
+  activity_type: ItineraryActivityType;
+  name: string;
+  location_name: string | null;
+  address: string | null;
+  google_maps_url: string | null;
+  activity_date: string; // YYYY-MM-DD
+  time_type: ItineraryTimeType;
+  fixed_time: string | null; // HH:mm
+  window_from: string | null; // HH:mm
+  window_to: string | null; // HH:mm
+  end_date: string | null; // YYYY-MM-DD (window only)
+  notes: string | null;
+  participation_scope: ItineraryParticipationScope;
+  participant_ids?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventDriver {
+  id: string;
+  band_id: string;
+  event_id: string;
+  full_name: string;
+  phone: string;
+  participant_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventVehicle {
+  id: string;
+  band_id: string;
+  event_id: string;
+  vehicle_type: EventVehicleType;
+  registration: string;
+  make_model: string | null;
+  driver_ids?: string[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface EventProposal {
@@ -487,6 +566,7 @@ export interface Setlist {
   name: string;
   description: string | null;
   setlist_type: SetlistType;
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
 }

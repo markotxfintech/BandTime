@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
@@ -9,16 +18,21 @@ import {
   type InstrumentEntry,
 } from '@/lib/validation';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { BentoCard } from '@/components/BentoCard';
 import { InstrumentPicker } from '@/components/InstrumentPicker';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { en } from '@/i18n/en';
 import { radii, spacing } from '@/theme/tokens';
 
 export default function ProfileSetupScreen() {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const { user } = useBandContext();
   const router = useRouter();
+  const lastNameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const timeZoneRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [timeZone, setTimeZone] = useState(
@@ -75,83 +89,136 @@ export default function ProfileSetupScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.h1, { color: colors.textPrimary }]}>
-          {en.onboarding.profileTitle}
-        </Text>
-        <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-          {en.onboarding.profileSubtitle}
-        </Text>
-
-        <BentoCard>
-          <View style={styles.row}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>First name*</Text>
-              <TextInput
-                value={firstName}
-                onChangeText={setFirstName}
-                placeholder="First"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-                ]}
-              />
-            </View>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Last name*</Text>
-              <TextInput
-                value={lastName}
-                onChangeText={setLastName}
-                placeholder="Last"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-                ]}
-              />
-            </View>
-          </View>
-
-          <View style={{ gap: 6 }}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>
-              Time zone* (auto-detected)
+      {mode === 'dark' ? <StageAuraBackdrop /> : null}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+          <Pressable
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/(auth)/sign-in')
+            }
+            hitSlop={10}
+            style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+          >
+            <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+              ← Back
             </Text>
-            <TextInput
-              value={timeZone}
-              onChangeText={setTimeZone}
-              style={[
-                styles.input,
-                { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-              ]}
-            />
+          </Pressable>
+
+          <View style={styles.headerBlock}>
+            <View style={[styles.stepPill, { backgroundColor: colors.brandSecondarySubtle }]}>
+              <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
+                Step 1 of 2 • Musician profile
+              </Text>
+            </View>
+            <Text style={[styles.h1, { color: colors.textPrimary }]}>
+              {en.onboarding.profileTitle}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
+              {en.onboarding.profileSubtitle}
+            </Text>
           </View>
 
-          <InstrumentPicker entries={instrumentEntries} onChange={setInstrumentEntries} />
-        </BentoCard>
+          <BentoCard>
+            <View style={styles.row}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>First name*</Text>
+                <TextInput
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  returnKeyType="next"
+                  onSubmitEditing={() => lastNameRef.current?.focus()}
+                  placeholder="First"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgInteractive,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Last name*</Text>
+                <TextInput
+                  ref={lastNameRef}
+                  value={lastName}
+                  onChangeText={setLastName}
+                  returnKeyType="next"
+                  onSubmitEditing={() => timeZoneRef.current?.focus()}
+                  placeholder="Last"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgInteractive,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
 
-        <BentoCard>
-          <Text style={[styles.h3, { color: colors.textPrimary }]}>Privacy defaults</Text>
-          <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-            Home address: {en.privacy.homeAddressPrivate} • Phone & email: {en.privacy.bandAdminsOnly} • Cross-band conflict indicator: Off
-          </Text>
-        </BentoCard>
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Time zone* (auto-detected)
+              </Text>
+              <TextInput
+                ref={timeZoneRef}
+                value={timeZone}
+                onChangeText={setTimeZone}
+                returnKeyType="done"
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bgInteractive,
+                    borderColor: colors.borderDefault,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+            </View>
 
-        <Button
-          label={en.onboarding.saveAndContinue}
-          variant="primary"
-          loading={saving}
-          onPress={handleSave}
-        />
-      </ScrollView>
+            <InstrumentPicker entries={instrumentEntries} onChange={setInstrumentEntries} />
+          </BentoCard>
+
+          <BentoCard>
+            <Text style={[styles.h3, { color: colors.textPrimary }]}>Privacy defaults</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18 }}>
+              Home address: {en.privacy.homeAddressPrivate} • Phone & email:{' '}
+              {en.privacy.bandAdminsOnly} • Cross-band conflict indicator: Off
+            </Text>
+          </BentoCard>
+
+          <Button
+            label={en.onboarding.saveAndContinue}
+            variant="gradient"
+            loading={saving}
+            onPress={handleSave}
+          />
+        </KeyboardAwareScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  h1: { fontSize: 22, fontWeight: '700' },
+  flex: { flex: 1 },
+  content: { padding: spacing.lg, paddingBottom: 40, gap: spacing.lg },
+  headerBlock: { gap: 8, paddingTop: 6 },
+  stepPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  h1: { fontSize: 24, fontWeight: '700' },
   h3: { fontSize: 15, fontWeight: '600' },
   row: { flexDirection: 'row', gap: spacing.md },
   label: { fontSize: 12, fontWeight: '600' },

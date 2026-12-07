@@ -1,113 +1,433 @@
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  UIManager,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { signInSchema } from '@/lib/validation';
 import { useTheme } from '@/providers/AppProviders';
+import { BandTimeLogoFull, StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
-import { BentoCard } from '@/components/BentoCard';
 import { en } from '@/i18n/en';
-import { radii, spacing } from '@/theme/tokens';
+import { primitives, radii, spacing } from '@/theme/tokens';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 export default function SignInScreen() {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const router = useRouter();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const [authMode, setAuthMode] = useState<'sign_in' | 'sign_up'>('sign_in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSignIn = async () => {
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardOpen(true);
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: 40, animated: true });
+      }, 60);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardOpen(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const handleSubmit = async () => {
     const parsed = signInSchema.safeParse({ email, password });
     if (!parsed.success) {
       Alert.alert('Check your details', parsed.error.issues[0]?.message ?? 'Invalid input');
       return;
     }
+
+    Keyboard.dismiss();
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: parsed.data.email,
-        password: parsed.data.password,
-      });
-      if (error) {
-        Alert.alert('Sign in failed', error.message);
+      if (authMode === 'sign_in') {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (error) {
+          Alert.alert('Sign in failed', error.message);
+        } else {
+          router.replace('/(tabs)');
+        }
       } else {
-        router.replace('/(tabs)');
+        const { error } = await supabase.auth.signUp({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (error) {
+          Alert.alert('Could not create account', error.message);
+        } else {
+          router.replace('/(auth)/profile-setup');
+        }
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleForgotPassword = async () => {
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes('@')) {
+      Alert.alert('Enter your email', 'Type your email address above first to reset your password.');
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
+    if (error) {
+      Alert.alert('Reset failed', error.message);
+    } else {
+      Alert.alert('Check your inbox', `We sent a password reset link to ${trimmed}.`);
+    }
+  };
+
+  const handleOAuth = (provider: 'apple' | 'google') => {
+    Alert.alert(
+      provider === 'apple' ? en.auth.continueApple : en.auth.continueGoogle,
+      'Social sign-in connects when OAuth provider keys are configured in Supabase Auth. Use email and password on local dev.'
+    );
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.hero}>
-          <Text style={[styles.logoText, { color: colors.brandSecondary }]}>bandtime</Text>
-          <Text style={[styles.slogan, { color: colors.brandAccent }]}>{en.brand.slogan}</Text>
-          <Text style={[styles.sub, { color: colors.textPrimary }]}>
-            {en.brand.heroSubheadline}
-          </Text>
-        </View>
+      {mode === 'dark' ? <StageAuraBackdrop /> : null}
 
-        <BentoCard>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Email address</Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="you@bandtime.app"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-            ]}
-          />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+      >
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardOpen && styles.scrollContentCompact,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.mainBlock}>
+            {/* Brand Hero (matches Figma 15:121, compresses smoothly when keyboard opens) */}
+            <View style={[styles.hero, keyboardOpen && styles.heroCompact]}>
+              <BandTimeLogoFull scale={keyboardOpen ? 0.78 : 1} />
+              {!keyboardOpen ? (
+                <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+                  Structured rehearsal voting and unified scheduling for every band you play in.
+                </Text>
+              ) : null}
+            </View>
 
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="Enter password"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-            ]}
-          />
+            {/* Form Fields */}
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Email address</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                  placeholder="marko@velvetgroove.band"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.bgInteractive,
+                      borderColor: colors.borderDefault,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
 
-          <Button
-            label={en.auth.signInButton}
-            variant="gradient"
-            loading={loading}
-            onPress={handleSignIn}
-          />
-          <Button
-            label={en.auth.registerButton}
-            variant="ghost"
-            onPress={() => router.push('/(auth)/profile-setup')}
-          />
-        </BentoCard>
-      </ScrollView>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
+                <View
+                  style={[
+                    styles.passwordWrap,
+                    {
+                      backgroundColor: colors.bgInteractive,
+                      borderColor: colors.borderDefault,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    ref={passwordRef}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType={authMode === 'sign_in' ? 'password' : 'newPassword'}
+                    returnKeyType="go"
+                    onSubmitEditing={handleSubmit}
+                    placeholder="Enter password"
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.passwordInput, { color: colors.textPrimary }]}
+                  />
+                  <Pressable
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                    style={styles.eyeButton}
+                  >
+                    {showPassword ? (
+                      <EyeOff size={20} color={colors.textMuted} />
+                    ) : (
+                      <Eye size={20} color={colors.textMuted} />
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+
+              {authMode === 'sign_in' ? (
+                <Pressable onPress={handleForgotPassword} hitSlop={6} style={styles.forgotLink}>
+                  <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '500' }}>
+                    {en.auth.forgotPassword}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {/* Stage Neon Gradient Primary CTA with Magenta Glow */}
+              <View style={styles.ctaGlow}>
+                <Button
+                  label={authMode === 'sign_in' ? en.auth.signInButton : en.auth.registerButton}
+                  variant="gradient"
+                  loading={loading}
+                  onPress={handleSubmit}
+                />
+              </View>
+
+              {/* Divider + Social Auth (kept compact or hidden while typing so Sign in stays clear) */}
+              {!keyboardOpen ? (
+                <>
+                  <View style={styles.dividerRow}>
+                    <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>or continue with</Text>
+                    <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
+                  </View>
+
+                  <View style={styles.ssoRow}>
+                    <Pressable
+                      onPress={() => handleOAuth('apple')}
+                      style={({ pressed }) => [
+                        styles.ssoBtn,
+                        {
+                          backgroundColor: colors.bgElevated,
+                          borderColor: colors.borderDefault,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.ssoLabel, { color: colors.textPrimary }]}>
+                        {en.auth.continueApple}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => handleOAuth('google')}
+                      style={({ pressed }) => [
+                        styles.ssoBtn,
+                        {
+                          backgroundColor: colors.bgElevated,
+                          borderColor: colors.borderDefault,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.ssoLabel, { color: colors.textPrimary }]}>
+                        {en.auth.continueGoogle}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    onPress={() =>
+                      setAuthMode((m) => (m === 'sign_in' ? 'sign_up' : 'sign_in'))
+                    }
+                    hitSlop={8}
+                    style={styles.switchModeBtn}
+                  >
+                    <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '500' }}>
+                      {authMode === 'sign_in'
+                        ? 'New to BandTime? Create an account'
+                        : 'Already have an account? Sign in'}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          </View>
+
+          {!keyboardOpen ? (
+            <Text style={[styles.footerTagline, { color: colors.textPrimary }]}>
+              {en.brand.heroSubheadline}
+            </Text>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.xl, gap: spacing.xl, flexGrow: 1, justifyContent: 'center' },
-  hero: { alignItems: 'center', gap: 6 },
-  logoText: { fontSize: 36, fontWeight: '800', letterSpacing: -1 },
-  slogan: { fontSize: 13, fontWeight: '700' },
-  sub: { fontSize: 18, fontWeight: '700', marginTop: 4 },
-  label: { fontSize: 12, fontWeight: '600' },
+  flex: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
+    justifyContent: 'space-between',
+  },
+  scrollContentCompact: {
+    justifyContent: 'flex-start',
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+  },
+  mainBlock: {
+    gap: 20,
+  },
+  hero: {
+    alignItems: 'center',
+    paddingTop: 24,
+    paddingBottom: 6,
+    gap: 22,
+  },
+  heroCompact: {
+    paddingTop: 8,
+    paddingBottom: 2,
+    gap: 8,
+  },
+  subtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center',
+    maxWidth: 310,
+  },
+  form: {
+    gap: 16,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
   input: {
-    minHeight: 46,
+    height: 46,
     borderRadius: radii.md,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontSize: 14,
+  },
+  passwordWrap: {
+    height: 46,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 8,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 44,
+    fontSize: 14,
+  },
+  eyeButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  forgotLink: {
+    alignSelf: 'flex-start',
+    marginTop: -4,
+  },
+  ctaGlow: {
+    marginTop: 2,
+    shadowColor: primitives.magenta500,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.38,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  ssoRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  ssoBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  ssoLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  switchModeBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+  footerTagline: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    marginTop: 28,
   },
 });

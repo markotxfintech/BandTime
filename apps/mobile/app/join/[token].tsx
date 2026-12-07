@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -46,6 +46,15 @@ export default function JoinBandByTokenScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
+      <Pressable
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+        hitSlop={10}
+        style={{ paddingHorizontal: spacing.xl, paddingTop: 14 }}
+      >
+        <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+          ← Back
+        </Text>
+      </Pressable>
       <View style={styles.wrap}>
         <BentoCard borderColor={colors.brandSecondary}>
           <Text style={[styles.h1, { color: colors.textPrimary }]}>Band invitation</Text>

@@ -17,22 +17,42 @@ BEGIN
   -- 1. Seed verified auth.users (triggers trg_auth_user_created automatically)
   INSERT INTO auth.users (
     id, instance_id, aud, role, email, encrypted_password,
-    email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+    email_confirmed_at, confirmation_token, recovery_token, email_change_token_new, email_change,
+    phone_change, phone_change_token, email_change_token_current, reauthentication_token,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   )
   VALUES
     (v_user_a, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-     'user.a@bandtime.test', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     'user.a@bandtime.test', v_pw_hash, now(), '', '', '', '', '', '', '', '',
+     '{"provider":"email","providers":["email"]}'::jsonb,
      '{"first_name":"Alex","last_name":"Owner","time_zone":"Europe/Belgrade"}'::jsonb, now(), now()),
     (v_user_b, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-     'user.b@bandtime.test', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     'user.b@bandtime.test', v_pw_hash, now(), '', '', '', '', '', '', '', '',
+     '{"provider":"email","providers":["email"]}'::jsonb,
      '{"first_name":"Bojana","last_name":"Admin","time_zone":"Europe/Belgrade"}'::jsonb, now(), now()),
     (v_user_c, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-     'user.c@bandtime.test', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     'user.c@bandtime.test', v_pw_hash, now(), '', '', '', '', '', '', '', '',
+     '{"provider":"email","providers":["email"]}'::jsonb,
      '{"first_name":"Chris","last_name":"Solo","time_zone":"UTC"}'::jsonb, now(), now()),
     (v_user_d, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-     'user.d@bandtime.test', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb,
+     'user.d@bandtime.test', v_pw_hash, now(), '', '', '', '', '', '', '', '',
+     '{"provider":"email","providers":["email"]}'::jsonb,
      '{"first_name":"Danilo","last_name":"BrassOwner","time_zone":"Europe/Belgrade"}'::jsonb, now(), now())
   ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  SELECT
+    u.id,
+    u.id,
+    u.id::text,
+    jsonb_build_object('sub', u.id::text, 'email', u.email),
+    'email',
+    now(),
+    now(),
+    now()
+  FROM auth.users u
+  WHERE u.id IN (v_user_a, v_user_b, v_user_c, v_user_d)
+  ON CONFLICT (provider_id, provider) DO NOTHING;
 
   -- Enrich profiles & private contact fields for column-privacy security testing
   UPDATE public.profiles SET instruments = ARRAY['Bass', 'Synth'], nickname = 'Alex B.' WHERE id = v_user_a;

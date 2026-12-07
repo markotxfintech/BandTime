@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { ChevronDown, Plus } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { radii, spacing } from '@/theme/tokens';
 import { en } from '@/i18n/en';
 
@@ -62,12 +63,15 @@ export function BandSwitcherBar() {
         </Pressable>
       </View>
 
-      <Modal visible={open} transparent animationType="slide">
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <ModalBackdrop align="bottom" onPress={() => setOpen(false)}>
           <View
             style={[
               styles.sheet,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderDefault },
+              {
+                backgroundColor: modalSurfaceColors.background,
+                borderColor: modalSurfaceColors.border,
+              },
             ]}
           >
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
@@ -122,7 +126,7 @@ export function BandSwitcherBar() {
               </Text>
             </Pressable>
           </View>
-        </Pressable>
+        </ModalBackdrop>
       </Modal>
     </>
   );
@@ -134,6 +138,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+    paddingTop: 34,
   },
   pill: {
     flexDirection: 'row',

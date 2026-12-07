@@ -82,9 +82,18 @@ export function groupCalendarItemsByDay(
   const grouped: Record<string, UnifiedCalendarItem[]> = {};
   for (const item of items) {
     const start = new Date(item.start_at);
-    const key = toDateKey(start);
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(item);
+    const end = new Date(item.end_at);
+    const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    // Cap at 60 days to guard against runaway spans
+    let guard = 0;
+    do {
+      const key = toDateKey(cursor);
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(item);
+      cursor.setDate(cursor.getDate() + 1);
+      guard++;
+    } while (cursor.getTime() <= lastDay.getTime() && guard < 60);
   }
   return grouped;
 }

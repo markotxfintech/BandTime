@@ -164,6 +164,28 @@ export async function updateMemberRoleRpc(
   if (error) throw error;
 }
 
+export async function updateBandMemberAdminRpc(params: {
+  bandId: string;
+  targetUserId: string;
+  memberTier?: 'permanent' | 'reserve' | null;
+  status?: 'active' | 'inactive' | null;
+  musicalRoles?: string[] | null;
+  bandInstruments?: string[] | null;
+}): Promise<void> {
+  const { error } = await (supabase.rpc as unknown as (
+    fn: string,
+    args: Record<string, unknown>
+  ) => Promise<{ error: Error | null }>)('update_band_member_admin', {
+    p_band_id: params.bandId,
+    p_target_user_id: params.targetUserId,
+    p_member_tier: params.memberTier ?? null,
+    p_status: params.status ?? null,
+    p_musical_roles: params.musicalRoles ?? null,
+    p_band_instruments: params.bandInstruments ?? null,
+  });
+  if (error) throw error;
+}
+
 export async function transferBandOwnershipRpc(
   bandId: string,
   newOwnerUserId: string,

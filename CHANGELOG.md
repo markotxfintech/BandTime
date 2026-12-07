@@ -2,6 +2,22 @@
 
 All notable changes to BandTime are documented in this file.
 
+## [Unreleased] — Phase 4.5 / v1.1 (Touring Documents, Member Tiers, Setlist Hold+Drag & Event Itinerary Foundation)
+
+### Added
+- **Event Itinerary & Transport Backend (`20261206000100_event_itinerary_and_transport.sql`):**
+  - Extended `public.events` with `departure_city`, `destination_city`, and `logistics_notes` (pinned trip reminders such as *"Bring passports..."*).
+  - Extended `public.event_participants` to support event-only guests/crew (`user_id` nullable + `guest_full_name`, `event_role`, `event_phone`) and independent `outbound` / `return` travel assignments with cross-event composite FKs and vehicle-delete directional reset trigger.
+  - Added `event_vehicles`, `event_drivers`, `event_vehicle_drivers`, `event_itinerary_activities`, `event_activity_participants`, BandTime RLS policies, and `import_band_members_to_event` RPC.
+  - Added pure domain logic, Print PDF HTML generator (`apps/mobile/src/lib/itinerary.ts`), typed Supabase API (`apps/mobile/src/api/itinerary.ts`), and 6 Vitest tests (`apps/mobile/__tests__/itinerary.test.ts` — **27/27 mobile tests passing**).
+- **Touring & UX Enhancements:**
+  - Personal Touring Documents (`20261205000200_user_personal_documents.sql`, `app/settings/documents.tsx`) with Passport / Personal ID / Musician License photos, PDF export, and `document_share_logs`.
+  - Equipment Gear Groups & Band Admin read-only ATA Carnet valuation/serial access (`20261205000100_equipment_admin_carnet_and_groups.sql`).
+  - Member Permanent / Reserve tiers, admin filters, swipe actions & edit sheet (`20261205000400_member_tiers_and_admin_edit.sql`, `app/band/members.tsx`).
+  - Single-date scheduling polls (`20261205000300_allow_single_date_poll.sql`), blurred high-contrast modals (`ModalBackdrop`, `BandAlertHost`), live Setlist song autocomplete, and zero-rerender native **Hold + Drag** setlist reordering (`SwipeRightDeleteRow.tsx`).
+- **Figma Design System Sync (`54KrFdJSuRZjhiwAC5Yq7B`):**
+  - Added Section `10. Touring, Groups & Member Management` (`61:205`) and Section `11. Event Itinerary & Transport` (`69:205`, 4 mobile screens).
+
 ## [Unreleased] — Phase 4 (Equipment Inventory, Multi-Band Sharing, Repertoire, Setlists, Live Stage & Rehearsal Studios)
 
 ### Added

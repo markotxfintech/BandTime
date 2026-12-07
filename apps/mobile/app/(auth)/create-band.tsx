@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -7,16 +16,19 @@ import { createBandRpc } from '@/api/phase1';
 import { createBandSchema } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { BentoCard } from '@/components/BentoCard';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { bandCalendarPalette, primitives, radii, spacing } from '@/theme/tokens';
 import { en } from '@/i18n/en';
 
 export default function CreateBandScreen() {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const { user, selectBand } = useBandContext();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const locationRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const [name, setName] = useState('');
   const [colorHex, setColorHex] = useState<string>(bandCalendarPalette[0].hex);
@@ -52,82 +64,131 @@ export default function CreateBandScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.h1, { color: colors.textPrimary }]}>
-          {en.onboarding.createBandTitle}
-        </Text>
-        <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-          {en.brand.heroSubheadline} You become the band Owner and can invite members right away.
-        </Text>
+      {mode === 'dark' ? <StageAuraBackdrop /> : null}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+          <Pressable
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/(tabs)')
+            }
+            hitSlop={10}
+            style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+          >
+            <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+              ← Back
+            </Text>
+          </Pressable>
 
-        <BentoCard>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Band name*</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="e.g. The Velvet Groove"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-            ]}
-          />
-
-          <Text style={[styles.label, { color: colors.textSecondary }]}>
-            Default rehearsal location
-          </Text>
-          <TextInput
-            value={defaultRehearsalLocation}
-            onChangeText={setDefaultRehearsalLocation}
-            placeholder="Studio name or address"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: colors.bgInteractive, borderColor: colors.borderDefault, color: colors.textPrimary },
-            ]}
-          />
-
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Band calendar color*</Text>
-          <View style={styles.paletteRow}>
-            {bandCalendarPalette.map((item) => {
-              const selected = item.hex === colorHex;
-              return (
-                <Pressable
-                  key={item.hex}
-                  onPress={() => setColorHex(item.hex)}
-                  accessibilityRole="radio"
-                  accessibilityLabel={item.name}
-                  accessibilityState={{ checked: selected }}
-                  style={[
-                    styles.swatch,
-                    {
-                      backgroundColor: item.hex,
-                      borderColor: selected ? primitives.white : 'transparent',
-                      borderWidth: selected ? 2.5 : 0,
-                    },
-                  ]}
-                />
-              );
-            })}
+          <View style={styles.headerBlock}>
+            <View style={[styles.stepPill, { backgroundColor: colors.brandPrimarySubtle }]}>
+              <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '700' }}>
+                Step 2 of 2 • Band workspace
+              </Text>
+            </View>
+            <Text style={[styles.h1, { color: colors.textPrimary }]}>
+              {en.onboarding.createBandTitle}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
+              {en.brand.heroSubheadline} You become the band Owner and can invite members right
+              away.
+            </Text>
           </View>
-        </BentoCard>
 
-        <Button
-          label={en.onboarding.createBandButton}
-          variant="gradient"
-          loading={submitting}
-          onPress={handleCreate}
-        />
-        <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-      </ScrollView>
+          <BentoCard borderColor={colorHex}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Band name*</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              returnKeyType="next"
+              onSubmitEditing={() => locationRef.current?.focus()}
+              placeholder="e.g. The Velvet Groove"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.bgInteractive,
+                  borderColor: colors.borderDefault,
+                  color: colors.textPrimary,
+                },
+              ]}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Default rehearsal location
+            </Text>
+            <TextInput
+              ref={locationRef}
+              value={defaultRehearsalLocation}
+              onChangeText={setDefaultRehearsalLocation}
+              returnKeyType="done"
+              onSubmitEditing={handleCreate}
+              placeholder="Studio name or address"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.bgInteractive,
+                  borderColor: colors.borderDefault,
+                  color: colors.textPrimary,
+                },
+              ]}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Band calendar color*
+            </Text>
+            <View style={styles.paletteRow}>
+              {bandCalendarPalette.map((item) => {
+                const selected = item.hex === colorHex;
+                return (
+                  <Pressable
+                    key={item.hex}
+                    onPress={() => setColorHex(item.hex)}
+                    accessibilityRole="radio"
+                    accessibilityLabel={item.name}
+                    accessibilityState={{ checked: selected }}
+                    style={[
+                      styles.swatch,
+                      {
+                        backgroundColor: item.hex,
+                        borderColor: selected ? primitives.white : 'transparent',
+                        borderWidth: selected ? 2.5 : 0,
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          </BentoCard>
+
+          <Button
+            label={en.onboarding.createBandButton}
+            variant="gradient"
+            loading={submitting}
+            onPress={handleCreate}
+          />
+          <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
+        </KeyboardAwareScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  h1: { fontSize: 22, fontWeight: '700' },
+  flex: { flex: 1 },
+  content: { padding: spacing.lg, paddingBottom: 40, gap: spacing.lg },
+  headerBlock: { gap: 8, paddingTop: 6 },
+  stepPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  h1: { fontSize: 24, fontWeight: '700' },
   label: { fontSize: 12, fontWeight: '600' },
   input: {
     minHeight: 46,

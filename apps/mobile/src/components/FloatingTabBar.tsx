@@ -1,6 +1,25 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+interface FloatingTabBarProps {
+  state: {
+    index: number;
+    routes: ReadonlyArray<{ key: string; name: string }>;
+  };
+  navigateToTab?: (routeKey: string) => void;
+  emitter?: {
+    emit: (options: {
+      type: 'tabPress';
+      target: string;
+      canPreventDefault: true;
+    }) => { defaultPrevented?: boolean };
+  };
+  navigation?: {
+    emit: (event: { type: 'tabPress'; target: string; canPreventDefault: true }) => {
+      defaultPrevented?: boolean;
+    };
+    navigate: (name: string) => void;
+  };
+}
 import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart3, Calendar, Home, LayoutGrid, MessageCircle } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +37,12 @@ const TAB_META: Record<string, { label: string; Icon: typeof Home }> = {
 /**
  * BandTime Floating Pill Bottom Tab Bar (Figma 07. UX Patterns — 13:135)
  */
-export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
+export function FloatingTabBar({
+  state,
+  navigateToTab,
+  emitter,
+  navigation,
+}: FloatingTabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -39,13 +63,23 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
           const IconComponent = meta.Icon;
 
           const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
+            const event = emitter
+              ? emitter.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                })
+              : navigation?.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+            if (!isFocused && !event?.defaultPrevented) {
+              if (navigateToTab) {
+                navigateToTab(route.key);
+              } else {
+                navigation?.navigate(route.name);
+              }
             }
           };
 

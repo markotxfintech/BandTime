@@ -4,7 +4,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(40);
+SELECT plan(42);
 
 -- Helpers
 CREATE OR REPLACE FUNCTION pg_temp.as_user(p_uid uuid)
@@ -114,9 +114,32 @@ SELECT is(
   (SELECT count(*)::int FROM public.user_conflicts
    WHERE user_id = '11111111-1111-4111-8111-111111111111'
      AND conflict_kind = 'overlap' AND severity = 'high'),
-  1,
-  'RSVP-04: Switching RSVP back to Going restores cross-band high conflict'
+  0,
+  'RSVP-04: Choosing Going on an overlapping event auto-rejects conflicting events and resolves the overlap'
 );
+SELECT is(
+  (SELECT rsvp_status::text FROM public.event_participants
+   WHERE event_id = 'e1111111-1111-4111-8111-111111111111'
+     AND user_id = '11111111-1111-4111-8111-111111111111'),
+  'not_going',
+  'RSVP-05: Conflicting Band A event is automatically marked not_going when User A chooses Band B event'
+);
+-- Switch User A back to Band A event e1111 (18h..20h) -> auto-rejects Band B e2222 and notifies Band B members (User B & User D)
+SELECT public.set_event_rsvp('e1111111-1111-4111-8111-111111111111', 'going');
+
+RESET ROLE;
+SELECT is(
+  (SELECT count(DISTINCT user_id)::int FROM public.notifications
+   WHERE band_id = 'bbbb2222-2222-4222-8222-bbbbbbbbbbbb'
+     AND category = 'rsvp_change'
+     AND entity_id = 'e2222222-2222-4222-8222-222222222222'
+     AND user_id IN ('22222222-2222-4222-8222-222222222222', '44444444-4444-4444-8444-444444444444')
+     AND body NOT ILIKE '%Velvet Groove%'),
+  2,
+  'RSVP-06: All other active Band B members receive decline notification without leaking the other band name'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
 
 -- =========================================================================
 -- 4. Adjacent events & optional travel buffer (AC-25)
