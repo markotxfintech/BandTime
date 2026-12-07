@@ -1,8 +1,10 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import * as Linking from 'expo-linking';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { consumeAuthCallbackUrl } from '@/lib/authRedirect';
 import { AppProviders, useBandContext, useTheme } from '@/providers/AppProviders';
 
 function RootNavigator() {
@@ -10,17 +12,56 @@ function RootNavigator() {
   const { mode, colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
+  const lastHandledUrlRef = useRef<string | null>(null);
+
+  // Handle email verification / magic-link deep links opening the app
+  useEffect(() => {
+    const handleAuthUrl = async (url: string | null) => {
+      if (!url || lastHandledUrlRef.current === url) return;
+      const result = await consumeAuthCallbackUrl(url);
+      if (!result.handled) return;
+      lastHandledUrlRef.current = url;
+
+      if (result.error) {
+        Alert.alert('Verification link expired', result.error);
+        router.replace('/(auth)/sign-in');
+        return;
+      }
+
+      // Signup verification -> take the user straight into Name & Band onboarding
+      if (result.type === 'signup' || result.type === 'email') {
+        router.replace('/(auth)/profile-setup');
+      } else {
+        router.replace('/(tabs)');
+      }
+    };
+
+    Linking.getInitialURL().then((initialUrl) => {
+      void handleAuthUrl(initialUrl);
+    });
+
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      void handleAuthUrl(url);
+    });
+
+    return () => {
+      sub.remove();
+    };
+  }, [router]);
 
   useEffect(() => {
     if (authLoading) return;
     const segs = segments as string[];
     const inAuthGroup = segs[0] === '(auth)';
     const inJoinRoute = segs[0] === 'join';
+    const inAuthCallback = segs[0] === 'auth-callback';
 
-    if (!session && !inAuthGroup && !inJoinRoute) {
+    if (!session && !inAuthGroup && !inJoinRoute && !inAuthCallback) {
       router.replace('/(auth)/sign-in');
     } else if (session && inAuthGroup && segs[1] === 'sign-in') {
       router.replace('/(tabs)');
+    } else if (session && inAuthGroup && segs[1] === 'verify-email') {
+      router.replace('/(auth)/profile-setup');
     }
   }, [session, authLoading, segments, router]);
 

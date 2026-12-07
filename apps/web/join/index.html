@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Join Band — BandTime</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="stage-aura" aria-hidden="true"></div>
+    <div class="page-shell">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a href="/" class="brand-link" aria-label="BandTime Home">
+            <img src="/favicon.svg" width="28" height="30" alt="" />
+            <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 18px; color: var(--brand-secondary);">
+              BandTime
+            </span>
+          </a>
+          <nav class="nav-links">
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy</a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="center-main">
+        <div class="action-card">
+          <div class="card-accent-bar"></div>
+          <div class="action-card-body">
+            <div class="status-circle brand" aria-hidden="true">🎸</div>
+            <h1>You're invited to a band!</h1>
+            <p>
+              Tap below to open this invitation in BandTime and join your band's rehearsals,
+              setlists, and gig calendar.
+            </p>
+
+            <a id="join-btn" href="bandtime://" class="btn btn-gradient btn-full">
+              Open BandTime &amp; Join Band
+            </a>
+
+            <div id="token-box" class="info-box" style="display: none;">
+              <strong>Invite token:</strong><br />
+              <span id="token-value" class="code-pill"></span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container footer-inner">
+          <span>© 2026 BandTime. Plan less. Play more.</span>
+          <div class="footer-links">
+            <a href="/">bandtime.app</a>
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var token = params.get('token');
+        if (!token) {
+          var parts = window.location.pathname.replace(/\/+$/, '').split('/');
+          if (parts.length >= 3 && parts[1] === 'join') {
+            token = decodeURIComponent(parts[2]);
+          }
+        }
+        var joinBtn = document.getElementById('join-btn');
+        var tokenBox = document.getElementById('token-box');
+        var tokenValue = document.getElementById('token-value');
+
+        if (token) {
+          var deepLink = 'bandtime://join/' + encodeURIComponent(token);
+          joinBtn.href = deepLink;
+          tokenValue.textContent = token;
+          tokenBox.style.display = 'block';
+
+          if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+            setTimeout(function () {
+              window.location.href = deepLink;
+            }, 350);
+          }
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
+import { getAuthRedirectUrl } from '@/lib/authRedirect';
 import { signInSchema } from '@/lib/validation';
 import { useTheme } from '@/providers/AppProviders';
 import { BandTimeLogoFull, StageAuraBackdrop } from '@/components/BrandLogo';
@@ -84,12 +85,21 @@ export default function SignInScreen() {
           router.replace('/(tabs)');
         }
       } else {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: parsed.data.email,
           password: parsed.data.password,
+          options: {
+            emailRedirectTo: getAuthRedirectUrl(),
+          },
         });
         if (error) {
           Alert.alert('Could not create account', error.message);
+        } else if (!data.session) {
+          // Email confirmation required: pause on Check Your Inbox until the user taps the link
+          router.replace({
+            pathname: '/(auth)/verify-email',
+            params: { email: parsed.data.email },
+          });
         } else {
           router.replace('/(auth)/profile-setup');
         }
@@ -105,7 +115,9 @@ export default function SignInScreen() {
       Alert.alert('Enter your email', 'Type your email address above first to reset your password.');
       return;
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+      redirectTo: getAuthRedirectUrl(),
+    });
     if (error) {
       Alert.alert('Reset failed', error.message);
     } else {

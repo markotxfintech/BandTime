@@ -81,7 +81,13 @@ export default function ProfileSetupScreen() {
 
       router.push('/(auth)/create-band');
     } catch (err) {
-      Alert.alert('Save failed', err instanceof Error ? err.message : 'Unable to save profile');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Unable to save profile';
+      Alert.alert('Save failed', msg);
     } finally {
       setSaving(false);
     }

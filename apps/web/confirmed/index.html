@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Email Confirmed — BandTime</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="stage-aura" aria-hidden="true"></div>
+    <div class="page-shell">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a href="/" class="brand-link" aria-label="BandTime Home">
+            <img src="/favicon.svg" width="28" height="30" alt="" />
+            <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 18px; color: var(--brand-secondary);">
+              BandTime
+            </span>
+          </a>
+          <nav class="nav-links">
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy</a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="center-main">
+        <div class="action-card">
+          <div class="card-accent-bar"></div>
+          <div class="action-card-body">
+            <div id="status-icon" class="status-circle success" aria-hidden="true">✓</div>
+            <h1 id="status-title">Email confirmed!</h1>
+            <p id="status-body">
+              Your BandTime account is verified. Opening the app so you can finish setting up your
+              name and first band…
+            </p>
+
+            <a id="open-app-btn" href="bandtime://auth-callback" class="btn btn-gradient btn-full">
+              Open BandTime
+            </a>
+
+            <div id="helper-box" class="info-box">
+              <strong>Opened this on your computer?</strong><br />
+              Your account is already verified — just return to the BandTime app on your phone and
+              tap <strong>Sign in</strong>.
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container footer-inner">
+          <span>© 2026 BandTime. Plan less. Play more.</span>
+          <div class="footer-links">
+            <a href="/">bandtime.app</a>
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        var searchParams = new URLSearchParams(window.location.search);
+        var hashRaw = window.location.hash ? window.location.hash.slice(1) : '';
+        var hashParams = new URLSearchParams(hashRaw);
+
+        var errorMsg =
+          hashParams.get('error_description') ||
+          searchParams.get('error_description') ||
+          hashParams.get('error') ||
+          searchParams.get('error');
+
+        var statusIcon = document.getElementById('status-icon');
+        var statusTitle = document.getElementById('status-title');
+        var statusBody = document.getElementById('status-body');
+        var openBtn = document.getElementById('open-app-btn');
+
+        if (errorMsg) {
+          statusIcon.className = 'status-circle danger';
+          statusIcon.textContent = '!';
+          statusTitle.textContent = 'Verification link expired';
+          statusBody.textContent =
+            errorMsg + ' Please return to BandTime and request a fresh confirmation email.';
+          openBtn.textContent = 'Back to BandTime';
+          openBtn.href = 'bandtime://';
+          return;
+        }
+
+        // Only allow BandTime / Expo Go deep-link schemes to prevent open redirects
+        var requestedRedirect = searchParams.get('app_redirect');
+        var targetBase = 'bandtime://auth-callback';
+        if (
+          requestedRedirect &&
+          (requestedRedirect.indexOf('bandtime://') === 0 ||
+            requestedRedirect.indexOf('exp://') === 0)
+        ) {
+          targetBase = requestedRedirect;
+        }
+
+        // Preserve auth fragment (#access_token=...&refresh_token=...&type=signup) or PKCE ?code=...
+        var suffix = '';
+        var code = searchParams.get('code');
+        var type = searchParams.get('type');
+        if (code) {
+          var q = new URLSearchParams({ code: code });
+          if (type) q.set('type', type);
+          suffix += (targetBase.indexOf('?') === -1 ? '?' : '&') + q.toString();
+        }
+        if (window.location.hash) {
+          suffix += window.location.hash;
+        }
+
+        var deepLink = targetBase + suffix;
+        openBtn.href = deepLink;
+
+        // Auto-open BandTime on mobile devices
+        var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        if (isMobile && (window.location.hash || code)) {
+          setTimeout(function () {
+            window.location.href = deepLink;
+          }, 350);
+        }
+      })();
+    </script>
+  </body>
+</html>

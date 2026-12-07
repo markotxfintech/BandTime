@@ -47,16 +47,28 @@ export default function CreateBandScreen() {
       Alert.alert('Check band details', parsed.error.issues[0]?.message ?? 'Invalid input');
       return;
     }
+    if (!user) {
+      Alert.alert(
+        'Sign in required',
+        'Your email may still need confirmation. Please sign in after confirming your email (or temporarily disable Confirm email in Supabase Auth settings for testing).',
+        [{ text: 'Go to Sign In', onPress: () => router.replace('/(auth)/sign-in') }]
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const band = await createBandRpc(parsed.data);
-      if (user) {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.bands(user.id) });
-      }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.bands(user.id) });
       await selectBand(band.id);
       router.replace('/(tabs)');
     } catch (err) {
-      Alert.alert('Could not create band', err instanceof Error ? err.message : 'Unknown error');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Unknown error';
+      Alert.alert('Could not create band', msg);
     } finally {
       setSubmitting(false);
     }
