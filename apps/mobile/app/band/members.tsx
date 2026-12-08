@@ -27,8 +27,9 @@ import {
 } from '@/api/phase1';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
-import { SwipeSetlistCard } from '@/components/SwipeSetlistCard';
+import { SwipeRightDeleteRow } from '@/components/SwipeRightDeleteRow';
 import { queryKeys } from '@/lib/queryKeys';
+import { supabase } from '@/lib/supabase';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { BandDirectoryMember, MemberTier } from '@/types/database';
@@ -52,14 +53,20 @@ export default function BandMembersScreen() {
   const [latestLink, setLatestLink] = useState<string | null>(null);
   const [creatingInvite, setCreatingInvite] = useState(false);
 
-  // Admin Edit Member modal state
+  // Unified Edit Member modal state
+  // - Account owner (isSelf) can edit: Name (First name, Last name, Nickname)
+  // - Band Owner/Admin (canEditMember) can edit: Instrument, Role, Permanent/Sub, Status
   const [editingMember, setEditingMember] = useState<BandDirectoryMember | null>(null);
+  const [editFirstName, setEditFirstName] = useState('');
+  const [editLastName, setEditLastName] = useState('');
+  const [editNickname, setEditNickname] = useState('');
   const [editTier, setEditTier] = useState<MemberTier>('permanent');
   const [editStatus, setEditStatus] = useState<'active' | 'inactive'>('active');
   const [editRole, setEditRole] = useState<'admin' | 'member'>('member');
   const [editInstruments, setEditInstruments] = useState('');
   const [editMusicalRoles, setEditMusicalRoles] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const bandId = activeBand?.band_id ?? null;
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
@@ -144,7 +151,11 @@ export default function BandMembersScreen() {
   };
 
   const openEditModal = (m: BandDirectoryMember) => {
+    setEditError(null);
     setEditingMember(m);
+    setEditFirstName(m.first_name ?? '');
+    setEditLastName(m.last_name ?? '');
+    setEditNickname(m.nickname ?? '');
     setEditTier(m.member_tier ?? 'permanent');
     setEditStatus(m.status === 'inactive' ? 'inactive' : 'active');
     setEditRole(m.role === 'admin' ? 'admin' : 'member');
@@ -153,40 +164,74 @@ export default function BandMembersScreen() {
   };
 
   const handleSaveEdit = async () => {
-    if (!bandId || !editingMember) return;
+    if (!bandId || !editingMember || !user) return;
+    const isEditingSelf = editingMember.user_id === user.id;
+    const canEditBandFields = canEditMember(editingMember);
+
+    setEditError(null);
+    if (isEditingSelf) {
+      if (!editFirstName.trim() || !editLastName.trim()) {
+        setEditError('Enter both your first name and last name.');
+        return;
+      }
+    }
+
     setSavingEdit(true);
     try {
-      const parsedInstruments = editInstruments
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const parsedRoles = editMusicalRoles
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      if (isEditingSelf) {
+        const { error: profErr } = await supabase
+          .from('profiles')
+          .update({
+            first_name: editFirstName.trim(),
+            last_name: editLastName.trim(),
+            nickname: editNickname.trim() || null,
+            profile_completed: true,
+          })
+          .eq('id', user.id);
+        if (profErr) throw profErr;
+        await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+      }
 
-      await updateBandMemberAdminRpc({
-        bandId,
-        targetUserId: editingMember.user_id,
-        memberTier: editTier,
-        status: editingMember.role === 'owner' ? 'active' : editStatus,
-        bandInstruments: parsedInstruments,
-        musicalRoles: parsedRoles,
-      });
+      if (canEditBandFields) {
+        const parsedInstruments = editInstruments
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const parsedRoles = editMusicalRoles
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-      if (
-        isOwner &&
-        editingMember.role !== 'owner' &&
-        editingMember.user_id !== user?.id &&
-        editingMember.role !== editRole
-      ) {
-        await updateMemberRoleRpc(bandId, editingMember.user_id, editRole);
+        await updateBandMemberAdminRpc({
+          bandId,
+          targetUserId: editingMember.user_id,
+          memberTier: editTier,
+          status: editingMember.role === 'owner' ? 'active' : editStatus,
+          bandInstruments: parsedInstruments,
+          musicalRoles: parsedRoles,
+        });
+
+        if (
+          isOwner &&
+          editingMember.role !== 'owner' &&
+          editingMember.user_id !== user.id &&
+          editingMember.role !== editRole
+        ) {
+          await updateMemberRoleRpc(bandId, editingMember.user_id, editRole);
+        }
       }
 
       await invalidateMembers();
       setEditingMember(null);
     } catch (err) {
-      Alert.alert('Could not update member', err instanceof Error ? err.message : 'Update failed');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Update failed';
+      // Render error inline inside the modal (never trigger a second overlapping Modal on iOS)
+      setEditError(msg);
     } finally {
       setSavingEdit(false);
     }
@@ -375,10 +420,14 @@ export default function BandMembersScreen() {
             </ScrollView>
 
             <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
-              Swipe right to archive/restore • Swipe left to remove • Tap Edit for Permanent/Reserve
+              Swipe right to edit • Swipe left on other members to remove
             </Text>
           </>
-        ) : null}
+        ) : (
+          <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
+            Swipe right on your card to edit your name
+          </Text>
+        )}
 
         {/* Active Invite Link Card right at top when generated so feedback is immediate */}
         {latestLink ? (
@@ -435,131 +484,124 @@ export default function BandMembersScreen() {
             const rp = rolePillColors(m.role);
             const isInactive = m.status === 'inactive';
             const isReserve = m.member_tier === 'reserve';
+            const isSelf = Boolean(user && m.user_id === user.id);
             const instruments = Array.from(
               new Set([...m.band_instruments, ...m.profile_instruments])
             );
 
-            return (
-              <SwipeSetlistCard
-                key={m.member_id}
-                enabled={canSwipeMember(m)}
-                isArchived={isInactive}
-                onArchive={() => void handleToggleArchiveMember(m)}
-                onDelete={() => handleRemove(m.user_id, m.first_name)}
+            const cardInner = (
+              <View
+                style={[
+                  styles.memberCard,
+                  {
+                    backgroundColor: isInactive ? '#191626' : colors.bgSurface,
+                    borderColor: isInactive
+                      ? 'rgba(255, 77, 109, 0.35)'
+                      : isReserve
+                      ? 'rgba(255, 176, 32, 0.45)'
+                      : colors.borderSubtle,
+                  },
+                ]}
               >
-                <View
-                  style={[
-                    styles.memberCard,
-                    {
-                      backgroundColor: isInactive ? '#191626' : colors.bgSurface,
-                      borderColor: isInactive
-                        ? 'rgba(255, 77, 109, 0.35)'
-                        : isReserve
-                        ? 'rgba(255, 176, 32, 0.45)'
-                        : colors.borderSubtle,
-                    },
-                  ]}
-                >
-                  <View style={styles.memberHeader}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text
-                        style={{
-                          color: isInactive ? colors.textMuted : colors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {m.first_name} {m.last_name}
-                      </Text>
-                      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                        {instruments.join(', ') || 'Band member'}
-                        {m.musical_roles.length > 0 ? ` • ${m.musical_roles.join(', ')}` : ''}
-                      </Text>
-                    </View>
-
-                    <View style={styles.badgeStack}>
-                      <View style={[styles.rolePill, { backgroundColor: rp.bg }]}>
-                        <Text style={{ color: rp.fg, fontSize: 11, fontWeight: '700' }}>
-                          {rp.label}
-                        </Text>
-                      </View>
-                      {isInactive ? (
-                        <View style={[styles.rolePill, { backgroundColor: primitives.coral900 }]}>
-                          <Text style={{ color: primitives.coral400, fontSize: 10, fontWeight: '700' }}>
-                            Inactive
-                          </Text>
-                        </View>
-                      ) : isReserve ? (
-                        <View style={[styles.rolePill, { backgroundColor: primitives.amber900 }]}>
-                          <Text style={{ color: primitives.amber400, fontSize: 10, fontWeight: '700' }}>
-                            Reserve
-                          </Text>
-                        </View>
-                      ) : (
-                        <View style={[styles.rolePill, { backgroundColor: primitives.emerald900 }]}>
-                          <Text style={{ color: primitives.emerald400, fontSize: 10, fontWeight: '700' }}>
-                            Permanent
-                          </Text>
-                        </View>
-                      )}
-                    </View>
+                <View style={styles.memberHeader}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text
+                      style={{
+                        color: isInactive ? colors.textMuted : colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {m.first_name} {m.last_name}
+                      {isSelf ? ' (You)' : ''}
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      {instruments.join(', ') || 'Band member'}
+                      {m.musical_roles.length > 0 ? ` • ${m.musical_roles.join(', ')}` : ''}
+                    </Text>
                   </View>
 
-                  {m.email || m.phone ? (
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                      {[m.email, m.phone].filter(Boolean).join(' • ')}
-                    </Text>
-                  ) : null}
-
-                  {isAdmin ? (
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        onPress={() =>
-                          router.push({
-                            pathname: '/settings/documents',
-                            params: {
-                              userId: m.user_id,
-                              name: `${m.first_name} ${m.last_name}`.trim(),
-                            },
-                          })
-                        }
-                        style={[
-                          styles.miniBtn,
-                          {
-                            backgroundColor: primitives.cyan900,
-                            borderColor: 'rgba(70, 187, 202, 0.55)',
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                          Documents
-                        </Text>
-                      </Pressable>
-                      {canEditMember(m) ? (
-                        <Pressable
-                          onPress={() => openEditModal(m)}
-                          style={[
-                            styles.miniBtn,
-                            { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault },
-                          ]}
-                        >
-                          <Text
-                            style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}
-                          >
-                            Edit
-                          </Text>
-                        </Pressable>
-                      ) : null}
+                  <View style={styles.badgeStack}>
+                    <View style={[styles.rolePill, { backgroundColor: rp.bg }]}>
+                      <Text style={{ color: rp.fg, fontSize: 11, fontWeight: '700' }}>
+                        {rp.label}
+                      </Text>
                     </View>
-                  ) : null}
+                    {isInactive ? (
+                      <View style={[styles.rolePill, { backgroundColor: primitives.coral900 }]}>
+                        <Text style={{ color: primitives.coral400, fontSize: 10, fontWeight: '700' }}>
+                          Inactive
+                        </Text>
+                      </View>
+                    ) : isReserve ? (
+                      <View style={[styles.rolePill, { backgroundColor: primitives.amber900 }]}>
+                        <Text style={{ color: primitives.amber400, fontSize: 10, fontWeight: '700' }}>
+                          Reserve
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.rolePill, { backgroundColor: primitives.emerald900 }]}>
+                        <Text style={{ color: primitives.emerald400, fontSize: 10, fontWeight: '700' }}>
+                          Permanent
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
-              </SwipeSetlistCard>
+
+                {m.email || m.phone ? (
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                    {[m.email, m.phone].filter(Boolean).join(' • ')}
+                  </Text>
+                ) : null}
+
+                {isAdmin ? (
+                  <View style={styles.actionsRow}>
+                    <Pressable
+                      onPress={() =>
+                        router.push({
+                          pathname: '/settings/documents',
+                          params: {
+                            userId: m.user_id,
+                            name: `${m.first_name} ${m.last_name}`.trim(),
+                          },
+                        })
+                      }
+                      style={[
+                        styles.miniBtn,
+                        {
+                          backgroundColor: primitives.cyan900,
+                          borderColor: 'rgba(70, 187, 202, 0.55)',
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
+                        Documents
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            );
+
+            const canSwipeEdit = isSelf || canEditMember(m);
+            const canSwipeRemove = canSwipeMember(m);
+
+            return (
+              <SwipeRightDeleteRow
+                key={m.member_id}
+                enabled={canSwipeEdit || canSwipeRemove}
+                onEdit={canSwipeEdit ? () => openEditModal(m) : undefined}
+                onDelete={canSwipeRemove ? () => handleRemove(m.user_id, m.first_name) : undefined}
+              >
+                {cardInner}
+              </SwipeRightDeleteRow>
             );
           })
         )}
       </ScrollView>
 
-      {/* Admin Edit Member Modal (Blurred high-contrast BandTime sheet) */}
+      {/* Unified Edit Member Modal: Name (account owner only) + Instrument / Role / Permanent-Sub (Owner/Admin only) */}
       <Modal
         visible={editingMember !== null}
         transparent
@@ -589,184 +631,283 @@ export default function BandMembersScreen() {
               </Pressable>
             </View>
 
-            <KeyboardAwareScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
-              {/* Lineup Tier: Permanent vs Reserve */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
-                  Lineup type
-                </Text>
-                <View style={styles.toggleRow}>
-                  {(
-                    [
-                      { key: 'permanent', label: 'Permanent member', activeBg: primitives.emerald900, activeBorder: primitives.emerald500, activeText: primitives.emerald400 },
-                      { key: 'reserve', label: 'Reserve / sub', activeBg: primitives.amber900, activeBorder: primitives.amber500, activeText: primitives.amber400 },
-                    ] as const
-                  ).map((opt) => {
-                    const active = editTier === opt.key;
-                    return (
-                      <Pressable
-                        key={opt.key}
-                        onPress={() => setEditTier(opt.key)}
+            {(() => {
+              const isEditingSelf = Boolean(user && editingMember?.user_id === user.id);
+              const canEditBandFields = Boolean(editingMember && canEditMember(editingMember));
+
+              return (
+                <KeyboardAwareScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
+                  {editError ? (
+                    <View
+                      style={{
+                        backgroundColor: 'rgba(69, 26, 40, 0.85)',
+                        borderColor: primitives.coral500,
+                        borderWidth: 1,
+                        borderRadius: radii.md,
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                      }}
+                    >
+                      <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '600' }}>
+                        {editError}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {/* 1. Name fields — editable ONLY by the account owner */}
+                  <View style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                        Account name
+                      </Text>
+                      {!isEditingSelf ? (
+                        <Text style={{ color: colors.textMuted, fontSize: 10, fontWeight: '600' }}>
+                          Account owner only
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TextInput
+                        value={editFirstName}
+                        onChangeText={setEditFirstName}
+                        editable={isEditingSelf}
+                        placeholder="First name"
+                        placeholderTextColor={colors.textMuted}
                         style={[
-                          styles.choiceBtn,
+                          styles.input,
                           {
-                            backgroundColor: active ? opt.activeBg : colors.bgSurface,
-                            borderColor: active ? opt.activeBorder : colors.borderDefault,
+                            flex: 1,
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.borderDefault,
+                            color: colors.textPrimary,
+                            opacity: isEditingSelf ? 1 : 0.5,
                           },
                         ]}
-                      >
-                        <Text
-                          style={{
-                            color: active ? opt.activeText : primitives.neutral200,
-                            fontSize: 13,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {opt.label}
+                      />
+                      <TextInput
+                        value={editLastName}
+                        onChangeText={setEditLastName}
+                        editable={isEditingSelf}
+                        placeholder="Last name"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.input,
+                          {
+                            flex: 1,
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.borderDefault,
+                            color: colors.textPrimary,
+                            opacity: isEditingSelf ? 1 : 0.5,
+                          },
+                        ]}
+                      />
+                    </View>
+                    {isEditingSelf ? (
+                      <TextInput
+                        value={editNickname}
+                        onChangeText={setEditNickname}
+                        placeholder="Nickname (optional)"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.borderDefault,
+                            color: colors.textPrimary,
+                          },
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+
+                  {/* 2. Lineup Tier: Permanent vs Reserve — Owner/Admin only */}
+                  <View style={{ gap: 6, opacity: canEditBandFields ? 1 : 0.55 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                        Permanent / Sub
+                      </Text>
+                      {!canEditBandFields ? (
+                        <Text style={{ color: colors.textMuted, fontSize: 10, fontWeight: '600' }}>
+                          Admin / Owner only
                         </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Active vs Inactive (non-owner only) */}
-              {editingMember?.role !== 'owner' ? (
-                <View style={{ gap: 6 }}>
-                  <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
-                    Status
-                  </Text>
-                  <View style={styles.toggleRow}>
-                    {(
-                      [
-                        { key: 'active', label: 'Active', activeBg: primitives.cyan900, activeBorder: primitives.cyan500, activeText: primitives.cyan300 },
-                        { key: 'inactive', label: 'Inactive (archived)', activeBg: primitives.coral900, activeBorder: primitives.coral500, activeText: primitives.coral400 },
-                      ] as const
-                    ).map((opt) => {
-                      const active = editStatus === opt.key;
-                      return (
-                        <Pressable
-                          key={opt.key}
-                          onPress={() => setEditStatus(opt.key)}
-                          style={[
-                            styles.choiceBtn,
-                            {
-                              backgroundColor: active ? opt.activeBg : colors.bgSurface,
-                              borderColor: active ? opt.activeBorder : colors.borderDefault,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: active ? opt.activeText : primitives.neutral200,
-                              fontSize: 13,
-                              fontWeight: '700',
-                            }}
+                      ) : null}
+                    </View>
+                    <View style={styles.toggleRow}>
+                      {(
+                        [
+                          { key: 'permanent', label: 'Permanent member', activeBg: primitives.emerald900, activeBorder: primitives.emerald500, activeText: primitives.emerald400 },
+                          { key: 'reserve', label: 'Reserve / sub', activeBg: primitives.amber900, activeBorder: primitives.amber500, activeText: primitives.amber400 },
+                        ] as const
+                      ).map((opt) => {
+                        const active = editTier === opt.key;
+                        return (
+                          <Pressable
+                            key={opt.key}
+                            disabled={!canEditBandFields}
+                            onPress={() => setEditTier(opt.key)}
+                            style={[
+                              styles.choiceBtn,
+                              {
+                                backgroundColor: active ? opt.activeBg : colors.bgSurface,
+                                borderColor: active ? opt.activeBorder : colors.borderDefault,
+                              },
+                            ]}
                           >
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={{
+                                color: active ? opt.activeText : primitives.neutral200,
+                                fontSize: 13,
+                                fontWeight: '700',
+                              }}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
-              ) : null}
 
-              {/* Band Role (Owner only, for non-owners) */}
-              {isOwner && editingMember?.role !== 'owner' && editingMember?.user_id !== user?.id ? (
-                <View style={{ gap: 6 }}>
-                  <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
-                    Band role
-                  </Text>
-                  <View style={styles.toggleRow}>
-                    {(
-                      [
-                        { key: 'member', label: 'Member' },
-                        { key: 'admin', label: 'Admin' },
-                      ] as const
-                    ).map((opt) => {
-                      const active = editRole === opt.key;
-                      return (
-                        <Pressable
-                          key={opt.key}
-                          onPress={() => setEditRole(opt.key)}
-                          style={[
-                            styles.choiceBtn,
-                            {
-                              backgroundColor: active ? primitives.violet900 : colors.bgSurface,
-                              borderColor: active ? primitives.violet400 : colors.borderDefault,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: active ? primitives.violet300 : primitives.neutral200,
-                              fontSize: 13,
-                              fontWeight: '700',
-                            }}
-                          >
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                  {/* 3. Active vs Inactive (Admin/Owner only, non-owner target) */}
+                  {canEditBandFields && editingMember?.role !== 'owner' ? (
+                    <View style={{ gap: 6 }}>
+                      <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                        Status
+                      </Text>
+                      <View style={styles.toggleRow}>
+                        {(
+                          [
+                            { key: 'active', label: 'Active', activeBg: primitives.cyan900, activeBorder: primitives.cyan500, activeText: primitives.cyan300 },
+                            { key: 'inactive', label: 'Inactive (archived)', activeBg: primitives.coral900, activeBorder: primitives.coral500, activeText: primitives.coral400 },
+                          ] as const
+                        ).map((opt) => {
+                          const active = editStatus === opt.key;
+                          return (
+                            <Pressable
+                              key={opt.key}
+                              onPress={() => setEditStatus(opt.key)}
+                              style={[
+                                styles.choiceBtn,
+                                {
+                                  backgroundColor: active ? opt.activeBg : colors.bgSurface,
+                                  borderColor: active ? opt.activeBorder : colors.borderDefault,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  color: active ? opt.activeText : primitives.neutral200,
+                                  fontSize: 13,
+                                  fontWeight: '700',
+                                }}
+                              >
+                                {opt.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* 4. Band Role (Owner only, for non-owners) */}
+                  {isOwner && editingMember?.role !== 'owner' && editingMember?.user_id !== user?.id ? (
+                    <View style={{ gap: 6 }}>
+                      <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                        Band role
+                      </Text>
+                      <View style={styles.toggleRow}>
+                        {(
+                          [
+                            { key: 'member', label: 'Member' },
+                            { key: 'admin', label: 'Admin' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = editRole === opt.key;
+                          return (
+                            <Pressable
+                              key={opt.key}
+                              onPress={() => setEditRole(opt.key)}
+                              style={[
+                                styles.choiceBtn,
+                                {
+                                  backgroundColor: active ? primitives.violet900 : colors.bgSurface,
+                                  borderColor: active ? primitives.violet400 : colors.borderDefault,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  color: active ? primitives.violet300 : primitives.neutral200,
+                                  fontSize: 13,
+                                  fontWeight: '700',
+                                }}
+                              >
+                                {opt.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* 5. Instruments — Owner/Admin only */}
+                  <View style={{ gap: 6, opacity: canEditBandFields ? 1 : 0.55 }}>
+                    <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                      Instruments in this band
+                    </Text>
+                    <TextInput
+                      value={editInstruments}
+                      onChangeText={setEditInstruments}
+                      editable={canEditBandFields}
+                      placeholder="e.g. Bass, Backing vocals"
+                      placeholderTextColor={colors.textMuted}
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: colors.bgSurface,
+                          borderColor: colors.borderDefault,
+                          color: colors.textPrimary,
+                        },
+                      ]}
+                    />
                   </View>
-                </View>
-              ) : null}
 
-              {/* Instruments in this band */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
-                  Instruments in this band
-                </Text>
-                <TextInput
-                  value={editInstruments}
-                  onChangeText={setEditInstruments}
-                  placeholder="e.g. Bass, Backing vocals"
-                  placeholderTextColor={colors.textMuted}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.bgSurface,
-                      borderColor: colors.borderDefault,
-                      color: colors.textPrimary,
-                    },
-                  ]}
-                />
-              </View>
+                  {/* 6. Musical roles — Owner/Admin only */}
+                  <View style={{ gap: 6, opacity: canEditBandFields ? 1 : 0.55 }}>
+                    <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
+                      Musical roles
+                    </Text>
+                    <TextInput
+                      value={editMusicalRoles}
+                      onChangeText={setEditMusicalRoles}
+                      editable={canEditBandFields}
+                      placeholder="e.g. Bandleader, MD, Sub drummer"
+                      placeholderTextColor={colors.textMuted}
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: colors.bgSurface,
+                          borderColor: colors.borderDefault,
+                          color: colors.textPrimary,
+                        },
+                      ]}
+                    />
+                  </View>
 
-              {/* Musical roles */}
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: primitives.neutral100, fontSize: 12, fontWeight: '700' }}>
-                  Musical roles
-                </Text>
-                <TextInput
-                  value={editMusicalRoles}
-                  onChangeText={setEditMusicalRoles}
-                  placeholder="e.g. Bandleader, MD, Sub drummer"
-                  placeholderTextColor={colors.textMuted}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.bgSurface,
-                      borderColor: colors.borderDefault,
-                      color: colors.textPrimary,
-                    },
-                  ]}
-                />
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={savingEdit}
-                onPress={() => void handleSaveEdit()}
-                style={[styles.saveBtn, { opacity: savingEdit ? 0.6 : 1 }]}
-              >
-                <Text style={styles.saveBtnText}>
-                  {savingEdit ? 'Saving...' : 'Save member changes'}
-                </Text>
-              </TouchableOpacity>
-              </KeyboardAwareScrollView>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={savingEdit}
+                    onPress={() => void handleSaveEdit()}
+                    style={[styles.saveBtn, { opacity: savingEdit ? 0.6 : 1 }]}
+                  >
+                    <Text style={styles.saveBtnText}>
+                      {savingEdit ? 'Saving...' : 'Save changes'}
+                    </Text>
+                  </TouchableOpacity>
+                </KeyboardAwareScrollView>
+              );
+            })()}
             </View>
           </KeyboardAvoidingView>
         </ModalBackdrop>

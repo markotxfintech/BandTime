@@ -100,6 +100,57 @@ export async function fetchBandEvents(bandId: string): Promise<BandEvent[]> {
   return (data ?? []) as BandEvent[];
 }
 
+export interface GoingUpcomingEventSummary {
+  event: BandEvent;
+  goingCount: number;
+  totalParticipants: number;
+  attachedFileCount: number;
+}
+
+/**
+ * Fetches up to `limit` upcoming non-cancelled band events where `userId` has RSVP'd "going",
+ * ordered chronologically by `start_at` ascending (earliest date first).
+ */
+export async function fetchMyGoingUpcomingBandEvents(
+  bandId: string,
+  userId: string,
+  limit = 3
+): Promise<GoingUpcomingEventSummary[]> {
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('events')
+    .select('*, event_participants(user_id, rsvp_status), event_files(file_id)')
+    .eq('band_id', bandId)
+    .neq('status', 'cancelled')
+    .gt('end_at', nowIso)
+    .order('start_at', { ascending: true });
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as (BandEvent & {
+    event_participants?: { user_id: string | null; rsvp_status: RsvpStatus }[];
+    event_files?: { file_id: string }[];
+  })[];
+
+  const goingOnly: GoingUpcomingEventSummary[] = [];
+  for (const row of rows) {
+    const participants = row.event_participants ?? [];
+    const myParticipant = participants.find((p) => p.user_id === userId);
+    if (myParticipant?.rsvp_status !== 'going') continue;
+
+    const { event_participants: _ignoredP, event_files: eventFiles, ...eventOnly } = row;
+    goingOnly.push({
+      event: eventOnly as BandEvent,
+      goingCount: participants.filter((p) => p.rsvp_status === 'going').length,
+      totalParticipants: participants.length,
+      attachedFileCount: eventFiles?.length ?? 0,
+    });
+    if (goingOnly.length >= limit) break;
+  }
+
+  return goingOnly;
+}
+
 export async function fetchEventDetail(eventId: string): Promise<{
   event: BandEvent;
   participants: EventParticipant[];

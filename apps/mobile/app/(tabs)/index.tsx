@@ -13,18 +13,26 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Check, Plus, X } from 'lucide-react-native';
+import {
+  BandEventIcon,
+  BandFileIcon,
+  BandInstrumentIcon,
+  BandMegaphoneIcon,
+  BandMemberIcon,
+  BandSongIcon,
+} from '@/components/BandTimeIcons';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { BandSwitcherBar } from '@/components/BandSwitcherBar';
 import {
-  fetchBandEvents,
   fetchBandPolls,
-  fetchEventDetail,
+  fetchMyGoingUpcomingBandEvents,
   fetchUnifiedCalendar,
   fetchUserConflicts,
   setEventRsvp,
 } from '@/api/phase2';
 import { fetchBandConversations } from '@/api/phase3';
 import { fetchBandSetlists } from '@/api/phase4';
+import { fetchEventFileCounts } from '@/api/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
@@ -44,10 +52,12 @@ export default function HomeScreen() {
     return { startIso: start.toISOString(), endIso: end.toISOString() };
   }, []);
 
-  const { data: bandEvents = [], isLoading: eventsLoading } = useQuery({
+  const { data: goingUpcomingEvents = [], isLoading: eventsLoading } = useQuery({
     queryKey:
-      userId && activeBandId ? queryKeys.bandEvents(userId, activeBandId) : ['anon', 'events'],
-    queryFn: () => fetchBandEvents(activeBandId!),
+      userId && activeBandId
+        ? [...queryKeys.bandEvents(userId, activeBandId), 'going-upcoming']
+        : ['anon', 'events', 'going-upcoming'],
+    queryFn: () => fetchMyGoingUpcomingBandEvents(activeBandId!, userId!, 3),
     enabled: Boolean(userId && activeBandId),
   });
 
@@ -89,16 +99,19 @@ export default function HomeScreen() {
     enabled: Boolean(userId),
   });
 
-  const upcomingEvents = useMemo(
-    () => bandEvents.filter((e) => new Date(e.end_at).getTime() > Date.now()),
-    [bandEvents]
+  const crossBandEventIds = useMemo(
+    () =>
+      crossBandUpcoming
+        .filter((it) => it.item_type === 'event')
+        .map((it) => it.item_id)
+        .sort(),
+    [crossBandUpcoming]
   );
-  const nextEvent = upcomingEvents[0] ?? null;
 
-  const { data: nextEventDetail } = useQuery({
-    queryKey: ['event-detail', nextEvent?.id],
-    queryFn: () => fetchEventDetail(nextEvent!.id),
-    enabled: Boolean(nextEvent?.id && userId),
+  const { data: crossBandFileCounts = {} } = useQuery({
+    queryKey: ['home-event-file-counts', crossBandEventIds.join(',')],
+    queryFn: () => fetchEventFileCounts(crossBandEventIds),
+    enabled: Boolean(userId && crossBandEventIds.length > 0),
   });
 
   const quickRsvpMutation = useMutation({
@@ -120,12 +133,6 @@ export default function HomeScreen() {
     [conversations]
   );
   const currentSetlist = setlists[0] ?? null;
-
-  const myNextRsvp =
-    nextEventDetail?.participants.find((p) => p.user_id === userId)?.rsvp_status ?? 'no_response';
-  const goingCount =
-    nextEventDetail?.participants.filter((p) => p.rsvp_status === 'going').length ?? 0;
-  const totalParticipants = nextEventDetail?.participants.length ?? 0;
 
   const highConflicts = useMemo(
     () => conflicts.filter((c) => c.severity === 'high'),
@@ -305,12 +312,36 @@ export default function HomeScreen() {
                 >
                   <View style={[styles.leftAccentBar, { backgroundColor: barColor }]} />
                   <View style={{ flex: 1, gap: 3 }}>
-                    <Text
-                      style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}
-                      numberOfLines={1}
-                    >
-                      {item.title}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text
+                        style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700', flex: 1 }}
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      {item.item_type === 'event' && (crossBandFileCounts[item.item_id] ?? 0) > 0 ? (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: radii.md,
+                            backgroundColor: 'rgba(232, 225, 56, 0.14)',
+                            borderWidth: 1,
+                            borderColor: 'rgba(232, 225, 56, 0.4)',
+                          }}
+                        >
+                          <BandFileIcon size={22} color={primitives.yellow500} />
+                          {(crossBandFileCounts[item.item_id] ?? 0) > 1 ? (
+                            <Text style={{ color: primitives.yellow500, fontSize: 12, fontWeight: '800' }}>
+                              {crossBandFileCounts[item.item_id]}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
                     <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1}>
                       {subtitle}
                     </Text>
@@ -351,129 +382,154 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
-        {/* 1. VIVID YELLOW HERO CARD — Next Event (Figma 02.1) */}
+        {/* 1. VIVID YELLOW HERO CARDS — Up to 3 upcoming "Going" events, earliest date first */}
         {eventsLoading ? (
           <View style={[styles.yellowHeroCard, { justifyContent: 'center', alignItems: 'center' }]}>
             <ActivityIndicator color={primitives.neutral950} />
           </View>
-        ) : nextEvent ? (
-          <Pressable
-            onPress={() => router.push(`/event/${nextEvent.id}`)}
-            style={styles.yellowHeroCard}
-          >
-            <Text style={styles.yellowEyebrow}>
-              Next event • {nextEvent.status === 'confirmed' ? 'Confirmed' : 'Tentative'}
-            </Text>
-            <Text style={styles.yellowTitle} numberOfLines={2}>
-              {nextEvent.title}
-            </Text>
-            <Text style={styles.yellowMeta} numberOfLines={1}>
-              {formatShortDate(nextEvent.start_at)} •{' '}
-              {formatTimeRange(nextEvent.start_at, nextEvent.end_at)}
-              {nextEvent.location_name ? ` • ${nextEvent.location_name}` : ''}
-            </Text>
-
-            <View style={styles.yellowFooterRow}>
+        ) : goingUpcomingEvents.length > 0 ? (
+          <View style={{ gap: spacing.md }}>
+            {goingUpcomingEvents.map(({ event, goingCount, totalParticipants, attachedFileCount }, idx) => (
               <Pressable
-                onPress={(e) => {
-                  e.stopPropagation();
-                  quickRsvpMutation.mutate({ eventId: nextEvent.id, status: 'going' });
-                }}
-                style={[
-                  styles.yellowGoingPill,
-                  myNextRsvp === 'going'
-                    ? { backgroundColor: primitives.neutral950 }
-                    : { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
-                ]}
+                key={event.id}
+                onPress={() => router.push(`/event/${event.id}`)}
+                style={styles.yellowHeroCard}
               >
-                <Text
-                  style={{
-                    color:
-                      myNextRsvp === 'going' ? primitives.emerald400 : primitives.neutral950,
-                    fontSize: 12,
-                    fontWeight: '700',
-                  }}
-                >
-                  Going
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={styles.yellowEyebrow}>
+                    {idx === 0 ? 'Next event' : 'Upcoming event'} •{' '}
+                    {event.status === 'confirmed' ? 'Confirmed' : 'Tentative'}
+                  </Text>
+                  {attachedFileCount > 0 ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: radii.md,
+                        backgroundColor: 'rgba(22, 20, 33, 0.14)',
+                      }}
+                    >
+                      <BandFileIcon size={22} color={primitives.neutral950} />
+                      {attachedFileCount > 1 ? (
+                        <Text style={{ color: primitives.neutral950, fontSize: 12, fontWeight: '800' }}>
+                          {attachedFileCount}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.yellowTitle} numberOfLines={2}>
+                  {event.title}
                 </Text>
-                {myNextRsvp === 'going' ? (
-                  <Check size={12} color={primitives.emerald400} strokeWidth={3} />
-                ) : null}
-              </Pressable>
+                <Text style={styles.yellowMeta} numberOfLines={1}>
+                  {formatShortDate(event.start_at)} •{' '}
+                  {formatTimeRange(event.start_at, event.end_at)}
+                  {event.location_name ? ` • ${event.location_name}` : ''}
+                </Text>
 
-              <Pressable
-                onPress={(e) => {
-                  e.stopPropagation();
-                  quickRsvpMutation.mutate({ eventId: nextEvent.id, status: 'maybe' });
-                }}
-                style={[
-                  styles.yellowMaybePill,
-                  myNextRsvp === 'maybe'
-                    ? { backgroundColor: primitives.neutral950 }
-                    : { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
-                ]}
-              >
-                <Text
-                  style={{
-                    color:
-                      myNextRsvp === 'maybe' ? primitives.yellow300 : primitives.neutral950,
-                    fontSize: 12,
-                    fontWeight: '700',
-                  }}
-                >
-                  Maybe
-                </Text>
-              </Pressable>
+                <View style={styles.yellowFooterRow}>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      quickRsvpMutation.mutate({ eventId: event.id, status: 'going' });
+                    }}
+                    style={[
+                      styles.yellowGoingPill,
+                      { backgroundColor: primitives.neutral950 },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: primitives.emerald400,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      Going
+                    </Text>
+                    <Check size={12} color={primitives.emerald400} strokeWidth={3} />
+                  </Pressable>
 
-              <Pressable
-                onPress={(e) => {
-                  e.stopPropagation();
-                  quickRsvpMutation.mutate({ eventId: nextEvent.id, status: 'not_going' });
-                }}
-                style={[
-                  styles.yellowGoingPill,
-                  myNextRsvp === 'not_going'
-                    ? { backgroundColor: primitives.coral500 }
-                    : { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
-                ]}
-              >
-                <Text
-                  style={{
-                    color:
-                      myNextRsvp === 'not_going' ? primitives.white : primitives.neutral950,
-                    fontSize: 12,
-                    fontWeight: '700',
-                  }}
-                >
-                  Not going
-                </Text>
-                {myNextRsvp === 'not_going' ? (
-                  <X size={12} color={primitives.white} strokeWidth={3} />
-                ) : null}
-              </Pressable>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      quickRsvpMutation.mutate({ eventId: event.id, status: 'maybe' });
+                    }}
+                    style={[
+                      styles.yellowMaybePill,
+                      { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: primitives.neutral950,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      Maybe
+                    </Text>
+                  </Pressable>
 
-              {totalParticipants > 0 ? (
-                <Text style={styles.yellowCount}>
-                  {goingCount}/{totalParticipants} going
-                </Text>
-              ) : null}
-            </View>
-          </Pressable>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      quickRsvpMutation.mutate({ eventId: event.id, status: 'not_going' });
+                    }}
+                    style={[
+                      styles.yellowGoingPill,
+                      { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: primitives.neutral950,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      Not going
+                    </Text>
+                  </Pressable>
+
+                  {totalParticipants > 0 ? (
+                    <Text style={styles.yellowCount}>
+                      {goingCount}/{totalParticipants} going
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            ))}
+          </View>
         ) : (
           <View style={styles.yellowHeroCard}>
-            <Text style={styles.yellowEyebrow}>Next event • {activeBand.band.name}</Text>
-            <Text style={styles.yellowTitle}>No upcoming event yet</Text>
+            <Text style={styles.yellowEyebrow}>Upcoming events • {activeBand.band.name}</Text>
+            <Text style={styles.yellowTitle}>No "Going" events yet</Text>
             <Text style={styles.yellowMeta}>
-              Schedule a rehearsal or gig to lock in your band calendar.
+              Mark an upcoming event as Going in Calendar, or schedule a new one.
             </Text>
             <View style={styles.yellowFooterRow}>
+              <Pressable
+                onPress={() => router.push('/(tabs)/calendar')}
+                style={[styles.yellowGoingPill, { backgroundColor: primitives.neutral950 }]}
+              >
+                <Text style={{ color: primitives.yellow300, fontSize: 12, fontWeight: '700' }}>
+                  Open Calendar
+                </Text>
+              </Pressable>
               <Pressable
                 onPress={() =>
                   router.push(isAdmin ? '/event/new?mode=event' : '/event/new?mode=proposal')
                 }
-                style={[styles.yellowGoingPill, { backgroundColor: primitives.neutral950 }]}
+                style={[
+                  styles.yellowGoingPill,
+                  { backgroundColor: 'rgba(22, 20, 33, 0.14)' },
+                ]}
               >
-                <Text style={{ color: primitives.yellow300, fontSize: 12, fontWeight: '700' }}>
+                <Text style={{ color: primitives.neutral950, fontSize: 12, fontWeight: '700' }}>
                   {isAdmin ? '+ Schedule event' : '+ Propose date'}
                 </Text>
               </Pressable>
@@ -571,9 +627,12 @@ export default function HomeScreen() {
               { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
             ]}
           >
-            <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700' }}>
-              Announcement
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700' }}>
+                Announcement
+              </Text>
+              <BandMegaphoneIcon size={16} color={colors.brandPrimary} />
+            </View>
             <Text
               style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}
               numberOfLines={2}
@@ -598,9 +657,12 @@ export default function HomeScreen() {
               { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
             ]}
           >
-            <Text style={{ color: primitives.violet400, fontSize: 12, fontWeight: '700' }}>
-              Current setlist
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ color: primitives.violet400, fontSize: 12, fontWeight: '700' }}>
+                Current setlist
+              </Text>
+              <BandSongIcon size={16} color={primitives.violet400} />
+            </View>
             <Text
               style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}
               numberOfLines={2}
@@ -629,21 +691,45 @@ export default function HomeScreen() {
             }
             style={[
               styles.quickPill,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.borderSubtle,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 10,
+                gap: 6,
+              },
             ]}
           >
-            <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-              + {isAdmin ? en.calendar.addEvent : en.calendar.proposeDate}
+            <BandEventIcon size={15} color={colors.brandSecondary} />
+            <Text
+              style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}
+              numberOfLines={1}
+            >
+              {isAdmin ? en.calendar.addEvent : en.calendar.proposeDate}
             </Text>
           </Pressable>
           <Pressable
             onPress={() => router.push('/band/members')}
             style={[
               styles.quickPill,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.borderSubtle,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 10,
+                gap: 6,
+              },
             ]}
           >
-            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+            <BandMemberIcon size={15} color={primitives.violet300} />
+            <Text
+              style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}
+              numberOfLines={1}
+            >
               {en.bands.members}
             </Text>
           </Pressable>
@@ -651,10 +737,22 @@ export default function HomeScreen() {
             onPress={() => router.push('/equipment')}
             style={[
               styles.quickPill,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.borderSubtle,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 10,
+                gap: 6,
+              },
             ]}
           >
-            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+            <BandInstrumentIcon size={15} color={primitives.yellow500} />
+            <Text
+              style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}
+              numberOfLines={1}
+            >
               Equipment
             </Text>
           </Pressable>

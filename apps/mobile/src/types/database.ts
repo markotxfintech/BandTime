@@ -67,6 +67,7 @@ export interface Band {
   home_city: string | null;
   home_country: string | null;
   default_rehearsal_location: string | null;
+  allow_member_file_uploads?: boolean;
   created_by: string | null;
   deleted_at: string | null;
   created_at: string;
@@ -612,4 +613,30 @@ export interface RehearsalStudio {
   parking_notes: string | null;
   created_by: string | null;
   last_synced_at: string | null;
+}
+
+
+// =========================================================================
+// Band File Management & Event File Attachments
+// =========================================================================
+
+export type BandFileCategory = 'document' | 'photo' | 'audio' | 'video';
+export type BandFileApprovalStatus = 'approved' | 'pending' | 'rejected';
+
+export interface BandFile {
+  id: string;
+  band_id: string;
+  name: string;
+  file_category: BandFileCategory;
+  file_extension: string;
+  mime_type: string;
+  file_size_bytes: number | null;
+  storage_path: string;
+  version: number;
+  approval_status: BandFileApprovalStatus;
+  uploaded_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

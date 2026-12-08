@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { createBandRpc } from '@/api/phase1';
+import { createBandRpc, fetchMyActiveBands } from '@/api/phase1';
 import { createBandSchema } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
@@ -58,7 +58,18 @@ export default function CreateBandScreen() {
     setSubmitting(true);
     try {
       const band = await createBandRpc(parsed.data);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.bands(user.id) });
+      const refreshedBands = await queryClient.fetchQuery({
+        queryKey: queryKeys.bands(user.id),
+        queryFn: () => fetchMyActiveBands(user.id),
+        staleTime: 0,
+      });
+      if (!refreshedBands.some((b) => b.band_id === band.id)) {
+        Alert.alert(
+          'Band created, but not visible',
+          `Band "${band.name}" was created (id: ${band.id}), but fetchMyActiveBands returned ${refreshedBands.length} bands. Please screenshot this message.`
+        );
+        return;
+      }
       await selectBand(band.id);
       router.replace('/(tabs)');
     } catch (err) {

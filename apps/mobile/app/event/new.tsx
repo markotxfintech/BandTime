@@ -14,9 +14,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calendar as CalendarIcon, Check } from 'lucide-react-native';
+import { AlertTriangle, Calendar as CalendarIcon, Check, Paperclip, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { DatePickerModal, type OccupiedDateEntry } from '@/components/DatePickerModal';
+import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { fetchBandDirectory } from '@/api/phase1';
 import {
@@ -25,6 +26,8 @@ import {
   createPersonalEvent,
   fetchUnifiedCalendar,
 } from '@/api/phase2';
+import { fetchBandSetlists, setEventLinkedSetlist } from '@/api/phase4';
+import { fetchBandFiles, setEventAttachedFiles, uploadBandFile } from '@/api/files';
 import {
   COMMON_EVENT_TIME_ZONES,
   DEFAULT_EVENT_TIME_ZONE,
@@ -88,6 +91,11 @@ export default function NewEventScreen() {
   const [pickerTarget, setPickerTarget] = useState<PickerTarget>(null);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [rosterInitializedForBand, setRosterInitializedForBand] = useState<string | null>(null);
+  const [selectedSetlistId, setSelectedSetlistId] = useState<string | null>(null);
+  const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
+  const [filePickerOpen, setFilePickerOpen] = useState(false);
+
+  const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
 
   const { data: bandMembers = [] } = useQuery({
     queryKey:
@@ -95,6 +103,58 @@ export default function NewEventScreen() {
     queryFn: () => fetchBandDirectory(activeBandId!),
     enabled: Boolean(user && activeBandId && mode === 'event'),
   });
+
+  const { data: bandSetlists = [] } = useQuery({
+    queryKey:
+      user && activeBandId ? queryKeys.bandSetlists(user.id, activeBandId) : ['anon', 'setlists'],
+    queryFn: () => fetchBandSetlists(activeBandId!),
+    enabled: Boolean(user && activeBandId && mode === 'event' && isAdmin),
+  });
+
+  const { data: bandFiles = [] } = useQuery({
+    queryKey:
+      user && activeBandId ? queryKeys.bandFiles(user.id, activeBandId) : ['anon', 'files'],
+    queryFn: () => fetchBandFiles(activeBandId!),
+    enabled: Boolean(user && activeBandId && mode === 'event' && isAdmin),
+  });
+
+  const approvedBandFiles = useMemo(
+    () => bandFiles.filter((f) => f.approval_status === 'approved'),
+    [bandFiles]
+  );
+
+  const toggleAttachedFile = (fileId: string) => {
+    setSelectedFileIds((prev) =>
+      prev.includes(fileId) ? prev.filter((x) => x !== fileId) : [...prev, fileId]
+    );
+  };
+
+  const inlineUploadMutation = useMutation({
+    mutationFn: (args: FilePickerUploadResolution) =>
+      uploadBandFile({
+        bandId: activeBandId!,
+        uploadedBy: user!.id,
+        uri: args.picked.uri,
+        name: args.finalName,
+        mimeType: args.picked.mimeType,
+        sizeBytes: args.picked.sizeBytes,
+        isAdmin: true,
+        replaceExistingFile: args.replaceExistingFile,
+        version: args.version,
+      }),
+    onSuccess: (uploaded) => {
+      if (user && activeBandId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.bandFiles(user.id, activeBandId) });
+      }
+      setSelectedFileIds((prev) => (prev.includes(uploaded.id) ? prev : [...prev, uploaded.id]));
+    },
+    onError: (err: Error) => Alert.alert('Upload failed', err.message),
+  });
+
+  const activeSetlists = useMemo(
+    () => bandSetlists.filter((s) => !s.archived_at),
+    [bandSetlists]
+  );
 
   const activeBandMembers = bandMembers.filter((m) => m.status === 'active');
 
@@ -249,6 +309,22 @@ export default function NewEventScreen() {
         destinationCity: showTouringLogistics ? destinationCity : undefined,
         logisticsNotes: showTouringLogistics ? logisticsNotes : undefined,
       });
+      if (selectedSetlistId && user) {
+        await setEventLinkedSetlist({
+          bandId: activeBandId,
+          eventId: createdEvent.id,
+          setlistId: selectedSetlistId,
+          linkedBy: user.id,
+        });
+      }
+      if (selectedFileIds.length > 0 && user) {
+        await setEventAttachedFiles({
+          bandId: activeBandId,
+          eventId: createdEvent.id,
+          fileIds: selectedFileIds,
+          attachedBy: user.id,
+        });
+      }
       return {
         createdEvent,
         continueToItinerary: Boolean(opts?.continueToItinerary && showTouringLogistics),
@@ -283,7 +359,6 @@ export default function NewEventScreen() {
     onError: (err: Error) => Alert.alert('Could not save', err.message),
   });
 
-  const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
   const isMultiDay = startDate !== endDate;
 
   const handleDateModalConfirm = (result: { startDate: string; endDate: string }) => {
@@ -766,6 +841,186 @@ export default function NewEventScreen() {
               </>
             ) : null}
 
+            {/* Optional Setlist Link (Admin-selected, never automated) */}
+            {mode === 'event' && isAdmin ? (
+              <View style={styles.field}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+                    Link setlist (optional)
+                  </Text>
+                  {selectedSetlistId ? (
+                    <Pressable onPress={() => setSelectedSetlistId(null)}>
+                      <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
+                        Clear
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {activeSetlists.length === 0 ? (
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                    No saved setlists in this band yet.
+                  </Text>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    <Pressable
+                      onPress={() => setSelectedSetlistId(null)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor:
+                            selectedSetlistId === null
+                              ? colors.brandSecondarySubtle
+                              : colors.bgElevated,
+                          borderColor:
+                            selectedSetlistId === null
+                              ? colors.brandSecondary
+                              : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            selectedSetlistId === null
+                              ? primitives.cyan300
+                              : colors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}
+                      >
+                        None
+                      </Text>
+                    </Pressable>
+                    {activeSetlists.map((sl) => {
+                      const active = selectedSetlistId === sl.id;
+                      return (
+                        <Pressable
+                          key={sl.id}
+                          onPress={() => setSelectedSetlistId(active ? null : sl.id)}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: active
+                                ? colors.brandPrimarySubtle
+                                : colors.bgElevated,
+                              borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                            },
+                          ]}
+                        >
+                          {active ? <Check size={12} color={primitives.magenta300} /> : null}
+                          <Text
+                            style={{
+                              color: active ? primitives.magenta300 : colors.textPrimary,
+                              fontSize: 12,
+                              fontWeight: '700',
+                            }}
+                          >
+                            {sl.name}
+                          </Text>
+                          <Text
+                            style={{
+                              color: colors.textMuted,
+                              fontSize: 10,
+                              fontWeight: '600',
+                              textTransform: 'capitalize',
+                            }}
+                          >
+                            • {sl.setlist_type}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </View>
+            ) : null}
+
+            {/* Optional File Attachments — "Attach file +" opens the band file database */}
+            {mode === 'event' && isAdmin ? (
+              <View style={styles.field}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+                    Attach files (optional{selectedFileIds.length > 0 ? ` • ${selectedFileIds.length} attached` : ''})
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => setFilePickerOpen(true)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 12,
+                    paddingHorizontal: 14,
+                    borderRadius: radii.md,
+                    backgroundColor: colors.bgElevated,
+                    borderWidth: 1,
+                    borderColor: colors.brandSecondary,
+                    borderStyle: 'dashed',
+                  }}
+                >
+                  <Paperclip size={15} color={primitives.cyan300} />
+                  <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
+                    Attach file +
+                  </Text>
+                </Pressable>
+
+                {selectedFileIds.length > 0 ? (
+                  <View style={{ gap: 6, marginTop: 4 }}>
+                    {selectedFileIds.map((fid) => {
+                      const file = approvedBandFiles.find((f) => f.id === fid);
+                      if (!file) return null;
+                      return (
+                        <View
+                          key={file.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            borderRadius: radii.md,
+                            backgroundColor: colors.brandPrimarySubtle,
+                            borderWidth: 1,
+                            borderColor: 'rgba(233, 96, 155, 0.5)',
+                          }}
+                        >
+                          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Paperclip size={13} color={primitives.magenta300} />
+                            <Text
+                              style={{
+                                color: colors.textPrimary,
+                                fontSize: 12,
+                                fontWeight: '700',
+                                flexShrink: 1,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {file.name}
+                            </Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 10, fontWeight: '600' }}>
+                              • {file.file_extension}
+                            </Text>
+                          </View>
+                          <Pressable onPress={() => toggleAttachedFile(file.id)} hitSlop={8}>
+                            <X size={15} color={primitives.magenta300} />
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
             {/* Event Roster Selector (all Band Events — Permanent & Reserve selectable) */}
             {mode === 'event' && activeBandMembers.length > 0 ? (
               <View style={styles.field}>
@@ -950,6 +1205,18 @@ export default function NewEventScreen() {
         occupiedDates={occupiedDates}
         onClose={() => setPickerTarget(null)}
         onConfirm={handleDateModalConfirm}
+      />
+
+      <FilePickerModal
+        visible={filePickerOpen}
+        files={approvedBandFiles}
+        allBandFiles={bandFiles}
+        selectedFileIds={selectedFileIds}
+        uploading={inlineUploadMutation.isPending}
+        canUploadFromPhone={isAdmin}
+        onToggleFile={toggleAttachedFile}
+        onUploadResolved={(res) => inlineUploadMutation.mutate(res)}
+        onClose={() => setFilePickerOpen(false)}
       />
     </SafeAreaView>
   );

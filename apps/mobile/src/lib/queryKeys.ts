@@ -53,6 +53,9 @@ export const queryKeys = {
     ['user', userId, 'band', bandId, 'setlists'] as const,
   setlistDetail: (userId: string, bandId: string, setlistId: string) =>
     ['user', userId, 'band', bandId, 'setlists', setlistId] as const,
+  bandFiles: (userId: string, bandId: string) =>
+    ['user', userId, 'band', bandId, 'files'] as const,
+  eventFiles: (eventId: string) => ['event-files', eventId] as const,
   rehearsalStudios: (region: string, city: string, area: string, q: string) =>
     ['rehearsal-studios', region, city, area, q] as const,
 } as const;

@@ -15,7 +15,15 @@ import { ScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, XCircle } from 'lucide-react-native';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  XCircle,
+} from 'lucide-react-native';
+import { BandFileIcon } from '@/components/BandTimeIcons';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { SwipeCalendarEventCard } from '@/components/SwipeCalendarEventCard';
@@ -25,6 +33,7 @@ import {
   fetchUserConflicts,
   setEventRsvp,
 } from '@/api/phase2';
+import { fetchEventFileCounts } from '@/api/files';
 import { queryKeys } from '@/lib/queryKeys';
 import {
   buildMonthGrid,
@@ -159,6 +168,21 @@ export default function CalendarScreen() {
     queryKey: userId ? queryKeys.userConflicts(userId) : ['anon', 'conflicts'],
     queryFn: () => fetchUserConflicts(userId!),
     enabled: Boolean(userId),
+  });
+
+  const calendarEventIds = useMemo(
+    () =>
+      rawItems
+        .filter((it) => it.item_type === 'event')
+        .map((it) => it.item_id)
+        .sort(),
+    [rawItems]
+  );
+
+  const { data: eventFileCounts = {} } = useQuery({
+    queryKey: ['calendar-event-file-counts', calendarEventIds.join(',')],
+    queryFn: () => fetchEventFileCounts(calendarEventIds),
+    enabled: Boolean(userId && calendarEventIds.length > 0),
   });
 
   const deletePersonalMutation = useMutation({
@@ -345,6 +369,28 @@ export default function CalendarScreen() {
               <Text style={{ color: accent, fontSize: 11, fontWeight: '700', flex: 1 }} numberOfLines={1}>
                 {item.band_name ?? (item.item_type === 'personal_event' ? 'Personal' : 'Band')}
               </Text>
+              {isBandEvent && (eventFileCounts[item.item_id] ?? 0) > 0 ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: radii.md,
+                    backgroundColor: 'rgba(232, 225, 56, 0.14)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(232, 225, 56, 0.4)',
+                  }}
+                >
+                  <BandFileIcon size={22} color={primitives.yellow500} />
+                  {(eventFileCounts[item.item_id] ?? 0) > 1 ? (
+                    <Text style={{ color: primitives.yellow500, fontSize: 12, fontWeight: '800' }}>
+                      {eventFileCounts[item.item_id]}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
               {item.has_conflict ? (
                 <View style={styles.conflictPill}>
                   <Text style={styles.conflictPillText}>Schedule conflict</Text>

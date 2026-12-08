@@ -36,6 +36,15 @@ import { primitives, radii, spacing } from '@/theme/tokens';
 
 const DOC_ORDER: PersonalDocumentType[] = ['passport', 'personal_id', 'musician_license'];
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function formatTypedIsoDate(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 4) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+}
+
 export default function PersonalDocumentsScreen() {
   const { colors } = useTheme();
   const { user, activeBand, activeBandId } = useBandContext();
@@ -450,52 +459,90 @@ export default function PersonalDocumentsScreen() {
             </View>
           ) : null}
 
-          {/* Date Issued (Passport only) */}
+          {/* Date Issued (Passport only) — tap numbers to type, tap calendar icon for modal */}
           {isPassport ? (
             <View style={styles.field}>
               <Text style={[styles.label, { color: colors.textPrimary }]}>Date issued</Text>
-              <Pressable
-                onPress={() => setDatePickerTarget('issued')}
+              <View
                 style={[
                   styles.dateInputRow,
                   { backgroundColor: colors.bgSurface, borderColor: colors.borderDefault },
                 ]}
               >
-                <Text
+                <TextInput
+                  value={issuedDate}
+                  onChangeText={(txt) => setIssuedDate(formatTypedIsoDate(txt))}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                  returnKeyType="done"
                   style={{
-                    color: issuedDate ? colors.textPrimary : colors.textMuted,
+                    flex: 1,
+                    color: colors.textPrimary,
                     fontSize: 14,
                     fontWeight: issuedDate ? '600' : '400',
+                    paddingVertical: 10,
+                  }}
+                />
+                <Pressable
+                  onPress={() => setDatePickerTarget('issued')}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pick issue date from calendar"
+                  style={{
+                    paddingLeft: 10,
+                    paddingVertical: 8,
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  {issuedDate || 'YYYY-MM-DD'}
-                </Text>
-                <Calendar size={16} color={colors.brandSecondary} />
-              </Pressable>
+                  <Calendar size={18} color={colors.brandSecondary} />
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
-          {/* Valid Thru Date (All 3) */}
+          {/* Valid Thru Date (All 3) — tap numbers to type, tap calendar icon for modal */}
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>Valid thru date</Text>
-            <Pressable
-              onPress={() => setDatePickerTarget('valid')}
+            <View
               style={[
                 styles.dateInputRow,
                 { backgroundColor: colors.bgSurface, borderColor: colors.borderDefault },
               ]}
             >
-              <Text
+              <TextInput
+                value={validThruDate}
+                onChangeText={(txt) => setValidThruDate(formatTypedIsoDate(txt))}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+                returnKeyType="done"
                 style={{
-                  color: validThruDate ? colors.textPrimary : colors.textMuted,
+                  flex: 1,
+                  color: colors.textPrimary,
                   fontSize: 14,
                   fontWeight: validThruDate ? '600' : '400',
+                  paddingVertical: 10,
+                }}
+              />
+              <Pressable
+                onPress={() => setDatePickerTarget('valid')}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Pick valid thru date from calendar"
+                style={{
+                  paddingLeft: 10,
+                  paddingVertical: 8,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                {validThruDate || 'YYYY-MM-DD'}
-              </Text>
-              <Calendar size={16} color={colors.brandSecondary} />
-            </Pressable>
+                <Calendar size={18} color={colors.brandSecondary} />
+              </Pressable>
+            </View>
           </View>
 
           <Pressable
@@ -540,10 +587,10 @@ export default function PersonalDocumentsScreen() {
           visible={datePickerTarget !== null}
           mode="single"
           title={datePickerTarget === 'issued' ? 'Date issued' : 'Valid thru date'}
-          startDate={
-            (datePickerTarget === 'issued' ? issuedDate : validThruDate) ||
-            new Date().toISOString().slice(0, 10)
-          }
+          startDate={(() => {
+            const candidate = datePickerTarget === 'issued' ? issuedDate : validThruDate;
+            return ISO_DATE_RE.test(candidate) ? candidate : new Date().toISOString().slice(0, 10);
+          })()}
           onClose={() => setDatePickerTarget(null)}
           onConfirm={({ startDate }) => {
             if (datePickerTarget === 'issued') setIssuedDate(startDate);

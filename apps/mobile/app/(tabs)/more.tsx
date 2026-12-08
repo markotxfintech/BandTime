@@ -5,14 +5,17 @@ import { useRouter } from 'expo-router';
 import {
   Bell,
   ChevronRight,
-  Guitar,
-  ListMusic,
   MapPin,
   PlusCircle,
   Settings,
   Shield,
-  Users,
 } from 'lucide-react-native';
+import {
+  BandFileIcon,
+  BandInstrumentIcon,
+  BandMemberIcon,
+  BandSongIcon,
+} from '@/components/BandTimeIcons';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { BandSwitcherBar } from '@/components/BandSwitcherBar';
 import { en } from '@/i18n/en';
@@ -76,7 +79,7 @@ export default function MoreScreen() {
             Band tools
           </Text>
           <MenuItemRow
-            icon={<ListMusic size={18} color={primitives.magenta300} />}
+            icon={<BandSongIcon size={20} color={primitives.magenta300} />}
             iconBg={primitives.magenta900}
             title={`${en.setlists.title} & ${en.setlists.songsTitle.toLowerCase()}`}
             subtitle="Medleys, streaming links, PDF & live stage mode"
@@ -84,11 +87,19 @@ export default function MoreScreen() {
             onPress={() => router.push('/setlists')}
           />
           <MenuItemRow
-            icon={<Guitar size={18} color={primitives.cyan300} />}
+            icon={<BandInstrumentIcon size={20} color={primitives.cyan300} />}
             iconBg={primitives.cyan900}
             title={en.equipment.title}
             subtitle="Personal & band gear, weights, private serials"
             onPress={() => router.push('/equipment')}
+          />
+          <MenuItemRow
+            icon={<BandFileIcon size={20} color={primitives.yellow500} />}
+            iconBg={primitives.yellow900}
+            title="File management"
+            subtitle="Documents, photos, audio & video library"
+            disabled={!activeBand}
+            onPress={() => router.push('/files')}
           />
           <MenuItemRow
             icon={<MapPin size={18} color={primitives.yellow300} />}
@@ -110,7 +121,7 @@ export default function MoreScreen() {
             Workspace
           </Text>
           <MenuItemRow
-            icon={<Users size={18} color={primitives.violet300} />}
+            icon={<BandMemberIcon size={20} color={primitives.violet300} />}
             iconBg={primitives.violet900}
             title={en.bands.members}
             subtitle="Roster, roles & 7-day invite links"

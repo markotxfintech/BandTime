@@ -121,7 +121,7 @@ export default function PollDetailScreen() {
         [
           { text: 'Cancel', style: 'cancel' },
           {
-            text: en.polls.overrideIneligible,
+            text: 'Confirm',
             style: 'destructive',
             onPress: () => resolveMutation.mutate({ optionId: rec.option_id, overrideIneligible: true }),
           },

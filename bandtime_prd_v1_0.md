@@ -1,16 +1,16 @@
-# BandTime — PRD v1.0
+# BandTime — PRD v1.2 (Product & Website Source of Truth)
 
-English implementation source of truth. Read Appendix A before coding. Working title; approved product direction is multi-band foundation, voting and unified calendar.
+English product, architecture, and website source of truth for **BandTime (`bandtime.app`)** — *"Plan less. Play more."* / *"In The Pocket"*. Approved product direction is multi-band foundation, structured availability voting, unified conflict-aware calendar, touring & gig logistics, setlists, and band file management.
 
 ## 1. Product overview
 
-BandTime (working title) is a mobile-first collaboration app for musicians, bands and band managers. Its central purpose is to reduce the effort needed to arrange rehearsals, concerts and meetings, using structured availability voting rather than relying on group chat alone.
+**BandTime** (`bandtime.app`) is a mobile-first collaboration app for working musicians, bands, touring crews, and band managers. Its central purpose is to eliminate scheduling chaos across rehearsals, concerts, studio sessions, and road trips — replacing fragmented group chats with structured availability voting, a unified multi-band calendar, live setlists, gig itineraries, and shared band files.
 
-Approved direction: prioritise multi-band architecture, voting and a unified personal calendar with conflict detection. Communication and band resources build on that foundation.
+Approved direction: multi-band workspace isolation, structured voting, unified personal calendar with private cross-band conflict detection, live setlist building, touring/transport logistics, and band file management.
 
-MVP assumptions: iOS and Android, English interface, account registration and invitations. Business model, monetisation, web client and limits on bands or members remain undecided. The name has not been cleared for trademark or domain availability.
+Production stack & rollout: iOS and Android (React Native / Expo), English interface, Supabase Cloud EU (Frankfurt) backend with strict Row-Level Security, Resend transactional email (`noreply@bandtime.app`), and Netlify hosting for `bandtime.app`.
 
-One account can belong to multiple independent band workspaces. Each workspace owns its events, polls, members, messages, songs, setlists and shared equipment. Personal calendar and personal equipment belong to the user.
+One account can belong to multiple independent band workspaces. Each workspace owns its events, polls, members, messages, songs, setlists, shared files, itineraries, and shared equipment. Personal calendar, personal touring documents, and personal equipment belong strictly to the user.
 
 ## 2. Roles and permissions
 
@@ -259,3 +259,96 @@ The following capabilities extend BandTime v1.0 while reusing the same Supabase 
 ### 15.5 Scheduling & Setlist Usability Upgrades
 - **Single-Date Scheduling Polls:** `date_time` and `event_option` polls may publish with **1+** options (with quick `+ Same day, new time` and `+ Add date` controls).
 - **Setlist Builder:** Live prefix-first song autocomplete against the band song library (`Add song`), native **Hold + Drag anywhere on card** vertical reordering (`RNLongPressGestureRecognizer` with zero mid-drag re-renders), bidirectional swipe (`Right → Edit`, `Left → Delete`), and Live Stage Now Playing mode.
+
+
+---
+
+## 16. File Management, Dashboard & UX Refinements (v1.2)
+
+### 16.1 Band File Management & Event Attachments
+- **Dedicated File Management Library:** Per-band private file repository backed by `public.band_files`, `public.event_files`, and private Supabase Storage bucket `band-files` (50 MB per file).
+- **4 Strictly Validated Categories:**
+  - **Document:** `PDF`, `DOCX`
+  - **Photo:** `JPEG`, `PNG`, `HEIC`
+  - **Audio:** `MP3`, `WAV`, `FLAC`
+  - **Video:** `MPEG`, `MP4`, `MOV`
+- **Role-Based Upload & Approval Governance:**
+  - Band **Owners** and **Admins** upload files directly (`approval_status = 'approved'`), rename, replace, delete, and attach files to events.
+  - Regular **Members** may submit files only when enabled by the Owner/Admin (`bands.allow_member_file_uploads`), entering a **Pending Approval** queue where Owner/Admin approves or rejects with one tap.
+- **Duplicate Filename Protection:** Uploading a file whose name already exists in the band prompts the Admin to either **Replace original** (overwrites storage object, increments version, preserves event attachments) or **Save as incremental version** (auto-names `filename v2.ext`, `v3`, etc.).
+- **File List & Swipe Actions:** Filterable by `All | Document | Photo | Audio | Video`; each row shows **Name** (plus version badge), **Type** (category + format + size), and **Date added** (`DD/MM/YYYY`). Unified swipe actions: **Swipe Right → Edit** (Rename + native Export/Share sheet) and **Swipe Left → Delete**.
+- **Event File Attachments & Indicator:** Event creation provides an **`Attach file +`** button opening a full-screen searchable Band File Database picker (with 4 category tabs, multi-select, and an in-modal **`From phone`** upload sheet for Admins). Event cards on Calendar and Home Dashboard display a bold yellow folded-corner document icon (`BandFileIcon`) whenever files are attached.
+
+### 16.2 Home Dashboard & Manual Setlist Linking
+- **Going-Only Upcoming Event Hero Cards:** The vivid yellow hero section on the Band Dashboard shows **only** upcoming events where the user has RSVP'd **Going** — displaying up to **3 cards** ordered chronologically (earliest date first).
+- **Explicit Admin Setlist Linking:** Event creation includes an optional **"Link setlist"** selector backed by `public.event_setlists` (defaults to **None**; never auto-attaches a setlist). Event Detail shows the linked setlist or `None linked`.
+
+### 16.3 Account Ownership, Unified Member Swipe & Date Typing
+- **Unified Member Swipe Edit:** Member cards keep only **Documents** as an inline button; **Swipe Right → Edit** opens one unified modal where **Account Name** (`First name`, `Last name`, `Nickname`) is editable **exclusively by the account owner** (enforced in UI and by `profiles_update_self` RLS — neither Band Admins nor Band Owners can edit another user's name), while **Permanent/Sub tier, Status, Band Role, Instruments, and Musical Roles** are editable by Band Owner/Admin.
+- **Direct Date Typing on Personal Documents:** `Date issued` and `Valid thru date` support both direct numeric typing (`YYYY-MM-DD` with auto-hyphens) and tapping the calendar icon for the visual modal picker.
+
+### 16.4 Verified Email Onboarding & Production Cloud Stack
+- **Email-First Verification Flow:** New sign-ups land on a **"Check your inbox"** screen; verification emails send from `BandTime <noreply@bandtime.app>` via Resend SMTP and redirect through `https://bandtime.app/confirmed`, which automatically deep-links back into the BandTime app directly at **Step 1: Profile Setup → Step 2: Create Band**.
+- **EU Data Residency:** Hosted on Supabase Cloud Frankfurt (`eu-central-1`) with strict RLS + Netlify (`bandtime.app`).
+
+---
+
+## 17. Brand Identity & Website Design Brief (`bandtime.app`)
+
+Use this section as the creative & structural brief when generating or upgrading the **`bandtime.app`** marketing website (deployed from `apps/web/` on Netlify).
+
+### 17.1 Brand Positioning & Voice
+- **Product Name:** BandTime
+- **Domain:** `https://bandtime.app`
+- **Primary Tagline:** *"Plan less. Play more."*
+- **Secondary Slogan:** *"In The Pocket"*
+- **One-Line Pitch:** Multi-band scheduling, structured rehearsal voting, live setlists, gig itineraries, and shared band files — built for working musicians who play in more than one band.
+- **Tone of Voice:** Musician-first, backstage-authentic, energetic, concise, zero corporate jargon. Speaks like a sharp bandleader who respects everyone's time.
+
+### 17.2 Visual Identity & Design Tokens (Dark Studio Neon)
+- **Aesthetic:** Deep violet-black studio surfaces (never pure `#000000`) illuminated by ambient stage-neon radial glows (Magenta + Violet + Cyan) and crisp Bento cards.
+- **Core Color Palette:**
+  - Canvas Background: `#161421` (`neutral950`)
+  - Surface / Card: `#1E1B2E` (`neutral900`)
+  - Elevated Surface: `#262238` (`neutral850`)
+  - Borders: Subtle `#312C47`, Default `#423C5C`
+  - Text: Primary `#F7F5FC`, Secondary `#D2CEE3`, Muted `#968FB3`
+  - Brand Magenta (Primary CTA): `#E9609B`
+  - Brand Cyan (Secondary / Links / Focus): `#46BBCA`
+  - Brand Yellow (Hero Highlight & Custom Icon Accent): `#E8E138`
+  - Brand Violet (Gradient Pair / Stage Glow): `#8A38F5`
+  - Semantic Status: Emerald `#2CE59B` (Confirmed / Going), Amber `#FFB020` (Tentative / Reserve), Coral `#FF4D6D` (Conflict / Danger)
+- **Signature Gradients:**
+  - Stage Neon CTA: `linear-gradient(135deg, #E9609B 0%, #8A38F5 100%)`
+  - In The Pocket Accent: `linear-gradient(90deg, #E9609B, #8A38F5, #46BBCA)`
+- **Typography:** `Plus Jakarta Sans` (700/800) for display headlines & wordmark; `Inter` (400/500/600/700) for body copy and UI labels.
+- **Logo & Custom Icons:**
+  - Official BandTime vector mark (`favicon.svg` in `#E9609B` Magenta) paired with the Cyan `#46BBCA` custom logotype and Yellow `#E8E138` *"In The Pocket"* slogan.
+  - Custom rounded-stroke monoline icon set (`#E8E138` Yellow): **File/Document**, **Event**, **Instrument (Guitar)**, **Member**, **Song**, **Reminder (Bell)**, and **Band Board (Megaphone)**.
+
+### 17.3 Target Personas & Value Pillars
+1. **The Multi-Band Musician:** Plays in 2–4 projects; needs one unified calendar that privately warns about double-bookings without leaking details of one band to another.
+2. **The Bandleader / Manager:** Tired of 60-message WhatsApp threads just to pick a Tuesday rehearsal; needs 1-tap availability polls, permanent vs. reserve sub rosters, and instant setlist sharing.
+3. **The Touring / Gigging Band:** Needs multi-day itineraries (departure, soundcheck, hotel, venue pin), van/bus driver & passenger manifests, print-ready PDFs, ATA Carnet gear lists, private passport/license packets, and a shared stage-plot/audio-stem file library.
+
+### 17.4 Recommended Landing Page Structure (`bandtime.app/`)
+1. **Sticky Glass Header:** Official BandTime logo lockup, anchor links (`Features`, `Touring`, `How it works`, `Support`), and primary CTA (`Join Private Beta` / `Open App`).
+2. **Hero Section:** Stage-neon radial aura, *"Private Beta • iOS & Android"* pill, bold headline (*"Plan less. Play more."*), crisp subheadline, primary gradient CTA + secondary CTA, and an interactive/visual dark-mode mobile phone showcase (yellow Going card, unified calendar, setlist builder).
+3. **Problem → Solution Strip:** Visual contrast between *"Group chat chaos"* and *"In the pocket with BandTime"*.
+4. **Core Features Bento Grid (6–8 cards):**
+   - Unified Multi-Band Calendar & Private Conflict Detection
+   - Structured Rehearsal & Gig Polls
+   - Drag-and-Drop Setlist Builder & Live Stage Mode
+   - Gig Itineraries, Vehicles & Print-Ready Trip PDFs
+   - Band File Management (Docs, Photos, Audio, Video + Versioning)
+   - Permanent & Reserve Lineup Management + Touring Docs & ATA Carnet
+5. **How It Works (3 Steps):** Create or join a band → Vote & lock dates without conflicts → Show up with setlists, files & itinerary in your pocket.
+6. **Privacy & EU Hosting Trust Bar:** Private cross-band conflict protection, EU data residency (Frankfurt), zero data selling, instant account export/deletion.
+7. **Footer:** `hello@bandtime.app`, `support@bandtime.app`, `/privacy`, `/support`, © BandTime.
+
+### 17.5 Mandatory Functional Web Routes (Do Not Break on Redesign)
+Any redesigned website deployed to `apps/web/` on Netlify **must preserve** these 4 functional routes:
+- **`/confirmed`** (`apps/web/confirmed/index.html`) — Supabase email verification deep-link bridge (preserves `#access_token` / `?code` and forwards to `bandtime://auth-callback` or validated `exp://` dev redirect, with desktop fallback).
+- **`/join` & `/join/*`** (`apps/web/join/index.html`) — Band invitation deep-link bridge (`bandtime://join/<token>`).
+- **`/privacy`** (`apps/web/privacy/index.html`) — App Store & Google Play privacy policy.
+- **`/support`** (`apps/web/support/index.html`) — Support & contact page (`support@bandtime.app`).

@@ -93,11 +93,21 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
     enabled: Boolean(userId),
   });
 
-  const { data: bands = [], isLoading: bandsLoading } = useQuery({
+  const {
+    data: bands = [],
+    isLoading: bandsLoading,
+    error: bandsError,
+  } = useQuery({
     queryKey: userId ? queryKeys.bands(userId) : ['anon', 'bands'],
     queryFn: () => fetchMyActiveBands(userId!),
     enabled: Boolean(userId),
   });
+
+  useEffect(() => {
+    if (bandsError) {
+      console.error('[AppProviders] fetchMyActiveBands failed:', bandsError);
+    }
+  }, [bandsError]);
 
   useEffect(() => {
     if (prefs?.theme) setThemePref(prefs.theme);

@@ -27,7 +27,15 @@ import {
   setEventRsvp,
 } from '@/api/phase2';
 import { fetchBandConversations } from '@/api/phase3';
-import { fetchBandSetlists } from '@/api/phase4';
+import { fetchEventSetlists } from '@/api/phase4';
+import { fetchEventFiles, shareBandFile } from '@/api/files';
+import {
+  BandFileIcon,
+  BandInstrumentIcon,
+  BandReminderIcon,
+  BandSongIcon,
+} from '@/components/BandTimeIcons';
+import { formatFileDate } from '@/lib/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { supportsEventItinerary } from '@/lib/itinerary';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
@@ -62,15 +70,20 @@ export default function EventDetailScreen() {
     enabled: Boolean(userId && eventBandId),
   });
 
-  const { data: bandSetlists = [] } = useQuery({
-    queryKey:
-      userId && eventBandId ? queryKeys.bandSetlists(userId, eventBandId) : ['anon', 'setlists'],
-    queryFn: () => fetchBandSetlists(eventBandId!),
-    enabled: Boolean(userId && eventBandId),
+  const { data: eventSetlists = [] } = useQuery({
+    queryKey: ['event-setlists', id],
+    queryFn: () => fetchEventSetlists(id!),
+    enabled: Boolean(id && userId),
+  });
+
+  const { data: eventFiles = [] } = useQuery({
+    queryKey: queryKeys.eventFiles(id ?? ''),
+    queryFn: () => fetchEventFiles(id!),
+    enabled: Boolean(id && userId),
   });
 
   const eventConv = bandConvs.find((c) => c.event_id === id) ?? bandConvs[0] ?? null;
-  const linkedSetlist = bandSetlists[0] ?? null;
+  const linkedSetlist = eventSetlists[0] ?? null;
 
   const myParticipant = data?.participants.find((p) => p.user_id === userId) ?? null;
   const bandMembership = bands.find((b) => b.band_id === data?.event.band_id) ?? null;
@@ -603,21 +616,103 @@ export default function EventDetailScreen() {
                   }
                   style={styles.kvRow}
                 >
-                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>Setlist</Text>
-                  <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-                    {linkedSetlist ? linkedSetlist.name : 'Open setlists →'}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
+                      <BandSongIcon size={16} color={primitives.violet400} />
+                    </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Setlist</Text>
+                  </View>
+                  <Text
+                    style={{
+                      color: linkedSetlist ? colors.textPrimary : colors.textMuted,
+                      fontSize: 13,
+                      fontWeight: '600',
+                    }}
+                  >
+                    {linkedSetlist ? `${linkedSetlist.name} →` : 'None linked'}
                   </Text>
                 </Pressable>
 
+                <View style={styles.kvRow}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
+                      <BandFileIcon size={16} color={primitives.yellow500} />
+                    </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Attached files</Text>
+                  </View>
+                  <Text
+                    style={{
+                      color: eventFiles.length > 0 ? colors.textPrimary : colors.textMuted,
+                      fontSize: 13,
+                      fontWeight: '600',
+                    }}
+                  >
+                    {eventFiles.length > 0
+                      ? `${eventFiles.length} file${eventFiles.length === 1 ? '' : 's'}`
+                      : 'None attached'}
+                  </Text>
+                </View>
+
+                {eventFiles.length > 0 ? (
+                  <View style={{ gap: 6, marginTop: 2 }}>
+                    {eventFiles.map((f) => (
+                      <Pressable
+                        key={f.id}
+                        onPress={() => {
+                          void shareBandFile(f).catch((err: Error) =>
+                            Alert.alert('Could not open file', err.message)
+                          );
+                        }}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingHorizontal: 10,
+                          paddingVertical: 8,
+                          borderRadius: radii.md,
+                          backgroundColor: colors.bgElevated,
+                          borderWidth: 1,
+                          borderColor: colors.borderSubtle,
+                        }}
+                      >
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text
+                            style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}
+                            numberOfLines={1}
+                          >
+                            {f.name}
+                          </Text>
+                          <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                            {f.file_extension} • Added {formatFileDate(f.created_at)}
+                          </Text>
+                        </View>
+                        <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
+                          Share →
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
                 <Pressable onPress={() => router.push('/equipment')} style={styles.kvRow}>
-                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment checklist</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
+                      <BandInstrumentIcon size={16} color={primitives.cyan300} />
+                    </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment checklist</Text>
+                  </View>
                   <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
                     Manage gear →
                   </Text>
                 </Pressable>
 
                 <View style={styles.kvRow}>
-                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>Reminders</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
+                      <BandReminderIcon size={16} color={primitives.amber400} />
+                    </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Reminders</Text>
+                  </View>
                   <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
                     24h and 2h before start
                   </Text>

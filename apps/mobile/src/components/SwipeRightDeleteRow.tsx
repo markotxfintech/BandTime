@@ -30,7 +30,7 @@ export interface RowDragController {
 interface SwipeRightDeleteRowProps {
   enabled?: boolean;
   onEdit?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   /** Index of this row in the flat setlist array */
   index?: number;
   /** Registers imperative controller so parent can shift siblings at 60fps with zero re-renders */
@@ -88,12 +88,14 @@ export function SwipeRightDeleteRow({
   const latestAbsYRef = useRef(0);
 
   const hasEdit = Boolean(onEdit);
+  const hasDelete = Boolean(onDelete);
   const hasDrag = Boolean(onDragEnd);
 
   const stateRef = useRef({
     enabled,
     index,
     hasEdit,
+    hasDelete,
     hasDrag,
     onEdit,
     onDelete,
@@ -106,6 +108,7 @@ export function SwipeRightDeleteRow({
     enabled,
     index,
     hasEdit,
+    hasDelete,
     hasDrag,
     onEdit,
     onDelete,
@@ -181,9 +184,10 @@ export function SwipeRightDeleteRow({
       lastTxRef.current = event.translationX;
       lastVxRef.current = event.velocityX;
       const maxRight = stateRef.current.hasEdit ? REVEAL_WIDTH + 18 : 0;
+      const minLeft = stateRef.current.hasDelete ? -(REVEAL_WIDTH + 18) : 0;
       const next = Math.min(
         maxRight,
-        Math.max(-(REVEAL_WIDTH + 18), swipeBaseXRef.current + event.translationX)
+        Math.max(minLeft, swipeBaseXRef.current + event.translationX)
       );
       translateX.setValue(next);
     },
@@ -198,7 +202,10 @@ export function SwipeRightDeleteRow({
       (finalPos > REVEAL_WIDTH * 0.45 || (lastVxRef.current > 450 && finalPos > 10))
     ) {
       snapXTo('left');
-    } else if (finalPos < -REVEAL_WIDTH * 0.45 || (lastVxRef.current < -450 && finalPos < -10)) {
+    } else if (
+      stateRef.current.hasDelete &&
+      (finalPos < -REVEAL_WIDTH * 0.45 || (lastVxRef.current < -450 && finalPos < -10))
+    ) {
       snapXTo('right');
     } else {
       snapXTo('none');
@@ -411,12 +418,13 @@ export function SwipeRightDeleteRow({
 
       {/* Right Delete Tray */}
       <Animated.View
-        style={[styles.deleteTray, { opacity: deleteTrayOpacity }]}
+        pointerEvents={!hasDelete ? 'none' : 'auto'}
+        style={[styles.deleteTray, { opacity: hasDelete ? deleteTrayOpacity : 0 }]}
       >
         <Pressable
           onPress={() => {
             snapXTo('none');
-            stateRef.current.onDelete();
+            stateRef.current.onDelete?.();
           }}
           accessibilityRole="button"
           accessibilityLabel="Delete song from setlist"

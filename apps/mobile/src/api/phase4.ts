@@ -477,6 +477,45 @@ export async function fetchBandSetlists(bandId: string): Promise<Setlist[]> {
   return (data ?? []) as Setlist[];
 }
 
+export async function fetchEventSetlists(eventId: string): Promise<Setlist[]> {
+  const { data, error } = await supabase
+    .from('event_setlists')
+    .select('sort_order, setlist:setlists!inner(*)')
+    .eq('event_id', eventId)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  return (data ?? [])
+    .map((row) => {
+      const s = Array.isArray(row.setlist) ? row.setlist[0] : row.setlist;
+      return s as Setlist | undefined;
+    })
+    .filter((s): s is Setlist => Boolean(s));
+}
+
+export async function setEventLinkedSetlist(params: {
+  bandId: string;
+  eventId: string;
+  setlistId: string | null;
+  linkedBy: string;
+}): Promise<void> {
+  const { error: delErr } = await supabase
+    .from('event_setlists')
+    .delete()
+    .eq('event_id', params.eventId);
+  if (delErr) throw delErr;
+
+  if (!params.setlistId) return;
+
+  const { error: insErr } = await supabase.from('event_setlists').insert({
+    band_id: params.bandId,
+    event_id: params.eventId,
+    setlist_id: params.setlistId,
+    sort_order: 0,
+    linked_by: params.linkedBy,
+  });
+  if (insErr) throw insErr;
+}
+
 export async function fetchSetlistDetail(setlistId: string): Promise<{
   setlist: Setlist;
   items: SetlistItemWithSong[];

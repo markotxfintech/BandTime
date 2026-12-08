@@ -67,7 +67,8 @@ export function BandAlertHost() {
   if (!current) return null;
 
   const cancelBtn = current.buttons.find((b) => b.style === 'cancel');
-  const useRowLayout = current.buttons.length === 2;
+  const hasLongLabel = current.buttons.some((b) => (b.text?.length ?? 0) > 14);
+  const useRowLayout = current.buttons.length === 2 && !hasLongLabel;
 
   return (
     <Modal
@@ -180,7 +181,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   btnPrimary: {
     backgroundColor: primitives.cyan400,
@@ -196,6 +198,7 @@ const styles = StyleSheet.create({
   btnText: {
     fontSize: 14,
     fontWeight: '800',
+    textAlign: 'center',
   },
   btnTextPrimary: {
     color: primitives.neutral950,
