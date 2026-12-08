@@ -881,7 +881,33 @@
             });
           }
 
+          function scrollNext() {
+            var step = getStep();
+            if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 10) {
+              track.scrollTo({ left: 0, behavior: 'smooth' });
+            } else {
+              track.scrollBy({ left: step, behavior: 'smooth' });
+            }
+          }
+
+          var autoTimer = null;
+          function startAutoScroll() {
+            stopAutoScroll();
+            autoTimer = setInterval(scrollNext, 15000);
+          }
+          function stopAutoScroll() {
+            if (autoTimer) {
+              clearInterval(autoTimer);
+              autoTimer = null;
+            }
+          }
+
           track.addEventListener('scroll', syncDots, { passive: true });
+          track.addEventListener('mouseenter', stopAutoScroll);
+          track.addEventListener('mouseleave', startAutoScroll);
+          track.addEventListener('touchstart', stopAutoScroll, { passive: true });
+          track.addEventListener('touchend', startAutoScroll, { passive: true });
+
           if (prevBtn) {
             prevBtn.addEventListener('click', function () {
               var step = getStep();
@@ -890,18 +916,17 @@
               } else {
                 track.scrollBy({ left: -step, behavior: 'smooth' });
               }
+              startAutoScroll();
             });
           }
           if (nextBtn) {
             nextBtn.addEventListener('click', function () {
-              var step = getStep();
-              if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 10) {
-                track.scrollTo({ left: 0, behavior: 'smooth' });
-              } else {
-                track.scrollBy({ left: step, behavior: 'smooth' });
-              }
+              scrollNext();
+              startAutoScroll();
             });
           }
+
+          startAutoScroll();
         }
       })();
     </script>
