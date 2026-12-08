@@ -89,71 +89,17 @@
               </p>
             </div>
 
-            <!-- Dark Studio Mobile UI Mockup -->
-            <div class="hero-visual" aria-label="BandTime mobile app preview">
+            <!-- Home Dashboard device shot -->
+            <div class="hero-visual">
               <div class="phone-glow" aria-hidden="true"></div>
-              <div class="phone-frame">
-                <div class="phone-notch" aria-hidden="true"></div>
-                <div class="phone-screen">
-                  <div class="phone-top-bar">
-                    <div class="band-switcher-pill">
-                      <span class="band-dot"></span>
-                      <span>The Midnight Echoes</span>
-                      <span style="color: var(--text-muted); font-size: 10px;">▾</span>
-                    </div>
-                    <div class="all-bands-pill">3 Bands</div>
-                  </div>
-
-                  <!-- Vivid Yellow Going Hero Card -->
-                  <div class="mock-yellow-card">
-                    <div class="mock-yellow-top">
-                      <span class="mock-eyebrow">NEXT CONFIRMED GIG</span>
-                      <span class="mock-file-badge" title="2 files attached">
-                        <svg width="11" height="14" viewBox="0 0 58 76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                          <path d="M4 4H37L54 21V72H4V4Z" stroke="#161421" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-                          <path d="M37 4V21H54" stroke="#161421" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-                          <line x1="13" y1="33" x2="45" y2="33" stroke="#161421" stroke-width="5" stroke-linecap="round"/>
-                          <line x1="13" y1="45" x2="45" y2="45" stroke="#161421" stroke-width="5" stroke-linecap="round"/>
-                          <line x1="13" y1="57" x2="35" y2="57" stroke="#161421" stroke-width="5" stroke-linecap="round"/>
-                        </svg>
-                        2 files
-                      </span>
-                    </div>
-                    <div class="mock-yellow-title">Friday, 21:00 • Main Stage Fest</div>
-                    <div class="mock-yellow-meta">Load-in 17:30 • Soundcheck 19:00 • Arena Hall</div>
-                    <div class="mock-yellow-footer">
-                      <span class="mock-going-pill">✓ Going</span>
-                      <span class="mock-setlist-pill">♪ Festival Set (16 songs • 68m)</span>
-                    </div>
-                  </div>
-
-                  <!-- Private Cross-Band Conflict Alert -->
-                  <div class="mock-conflict-card">
-                    <div class="mock-conflict-title">
-                      <span>⚠ Private Cross-Band Conflict</span>
-                      <span style="font-size: 10px; opacity: 0.85;">Only visible to you</span>
-                    </div>
-                    <div class="mock-conflict-desc">
-                      Overlaps with <strong>Studio Session (Band B)</strong> on Sat 14:00–17:00.
-                      Band B's name and details remain hidden from The Midnight Echoes.
-                    </div>
-                  </div>
-
-                  <!-- Mini Bento Row inside Phone -->
-                  <div class="mock-mini-row">
-                    <div class="mock-mini-card">
-                      <span class="mock-mini-label" style="color: var(--brand-secondary);">AVAILABILITY POLL</span>
-                      <span class="mock-mini-val">Tue Rehearsal</span>
-                      <span class="mock-mini-sub">4/4 voted • Ready to lock</span>
-                    </div>
-                    <div class="mock-mini-card">
-                      <span class="mock-mini-label" style="color: var(--brand-accent);">BAND BOARD</span>
-                      <span class="mock-mini-val">Van 1 leaves 15:00</span>
-                      <span class="mock-mini-sub">Pinned by Bandleader</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <img
+                class="device-shot hero-device"
+                src="/assets/screens/home-dashboard.png"
+                width="695"
+                height="1024"
+                alt="BandTime Home Dashboard: yellow confirmed rehearsal card, open availability poll, announcement and current setlist"
+                fetchpriority="high"
+              />
             </div>
           </div>
         </section>
@@ -333,6 +279,35 @@
                 </p>
               </article>
             </div>
+
+
+            <!-- Setlist spotlight -->
+            <div class="spotlight-split">
+              <div class="spotlight-visual">
+                <img
+                  class="device-shot setlist-device"
+                  src="/assets/screens/setlist-builder.png"
+                  width="1024"
+                  height="768"
+                  loading="lazy"
+                  alt="BandTime setlist builder: Winter tour 2026 with medley grouping, keys, streaming links and intermission break"
+                />
+              </div>
+              <div class="spotlight-copy">
+                <span class="section-eyebrow">SETLISTS &amp; LIVE STAGE MODE</span>
+                <h3>From rehearsal notes to gig night—one setlist.</h3>
+                <p>
+                  Drag songs into order, group medleys that play without a pause, add intermission
+                  breaks, and keep keys, durations, and reference links on every track. Export a PDF
+                  for the stage, or hit <strong>Start live</strong> and the whole band follows along.
+                </p>
+                <ul class="check-list">
+                  <li><span class="check-icon">✓</span><span>Medley grouping &amp; total set duration</span></li>
+                  <li><span class="check-icon">✓</span><span>Keys, BPM &amp; Spotify / YouTube / Tidal links</span></li>
+                  <li><span class="check-icon">✓</span><span>Save once—the whole band gets notified</span></li>
+                </ul>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -411,60 +386,17 @@
               </div>
             </div>
 
-            <!-- Visual Touring Day Sheet Preview -->
-            <div class="touring-preview-card" aria-label="Touring Itinerary & Border Packet Preview">
-              <div class="card-accent-bar"></div>
-              <div class="touring-preview-body">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                  <div>
-                    <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: var(--brand-secondary); text-transform: uppercase;">
-                      TRIP MODE • DAY 2 OF 3
-                    </div>
-                    <h3 style="font-size: 20px; font-weight: 800; margin-top: 2px;">Vienna Club Show</h3>
-                  </div>
-                  <span style="padding: 5px 10px; border-radius: 999px; background: var(--brand-accent-subtle); color: var(--brand-accent); font-size: 11px; font-weight: 800;">
-                    PDF Ready
-                  </span>
-                </div>
-
-                <div class="trip-note-banner">
-                  <strong>Trip Notes:</strong> Bring original passports &amp; ATA Carnet binder for
-                  Nickelsdorf border crossing.
-                </div>
-
-                <div class="timeline-row">
-                  <span class="timeline-time">09:30</span>
-                  <div>
-                    <div style="font-size: 13.5px; font-weight: 700;">Van 1 Departure • Sprinter</div>
-                    <div style="font-size: 11.5px; color: var(--text-muted);">Driver: Marko • 4 passengers + Backline</div>
-                  </div>
-                </div>
-
-                <div class="timeline-row">
-                  <span class="timeline-time">16:00</span>
-                  <div>
-                    <div style="font-size: 13.5px; font-weight: 700;">Load-In &amp; Soundcheck</div>
-                    <div style="font-size: 11.5px; color: var(--text-muted);">Verified Maps pin • Stage Plot v3.pdf attached</div>
-                  </div>
-                </div>
-
-                <div class="timeline-row">
-                  <span class="timeline-time">21:30</span>
-                  <div>
-                    <div style="font-size: 13.5px; font-weight: 700;">Showtime • 75 min set</div>
-                    <div style="font-size: 11.5px; color: var(--text-muted);">Linked: EU Autumn Set (Live Stage Mode)</div>
-                  </div>
-                </div>
-
-                <div style="display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px;">
-                  <span style="padding: 6px 11px; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); font-size: 11.5px; font-weight: 600; color: var(--text-secondary);">
-                    ✓ ATA Carnet (18 items • 142 kg)
-                  </span>
-                  <span style="padding: 6px 11px; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); font-size: 11.5px; font-weight: 600; color: var(--status-success);">
-                    ✓ 5/5 Passports Verified
-                  </span>
-                </div>
-              </div>
+            <!-- Touring itinerary device shot -->
+            <div class="touring-visual">
+              <div class="phone-glow cyan" aria-hidden="true"></div>
+              <img
+                class="device-shot touring-device"
+                src="/assets/screens/touring-itinerary.png"
+                width="510"
+                height="1024"
+                loading="lazy"
+                alt="BandTime touring itinerary for Zagreb Club Show: trip notes, band assembly, soundcheck, dinner window and concert with Google Maps links"
+              />
             </div>
           </div>
         </section>
@@ -472,16 +404,32 @@
         <!-- SECTION 06: THE MULTI-BAND ADVANTAGE -->
         <section id="multiband" class="section">
           <div class="container">
-            <div class="multiband-banner">
-              <span class="section-eyebrow">ONE ACCOUNT. UNLIMITED BANDS.</span>
-              <h2>Play in three bands? You still pay once.</h2>
-              <p>
-                Most band apps charge per band—punishing freelance musicians, session players, and
-                hired guns who juggle multiple projects. With BandTime, your subscription follows
-                <strong style="color: var(--text-primary);">you</strong>. Join as many bands as you
-                want, manage your personal gear across projects, and see your entire musical life on
-                one conflict-aware calendar.
-              </p>
+            <div class="multiband-banner multiband-split">
+              <div class="multiband-copy">
+                <span class="section-eyebrow">ONE ACCOUNT. UNLIMITED BANDS.</span>
+                <h2>Play in three bands? You still pay once.</h2>
+                <p>
+                  Most band apps charge per band—punishing freelance musicians, session players, and
+                  hired guns who juggle multiple projects. With BandTime, your subscription follows
+                  <strong style="color: var(--text-primary);">you</strong>. Join as many bands as you
+                  want, manage your personal gear across projects, and see your entire musical life on
+                  one conflict-aware calendar.
+                </p>
+                <div class="mb-conflict-note">
+                  <span class="mb-dot"></span>
+                  Overlaps are flagged privately—only you see them. Your other bands never see each other.
+                </div>
+              </div>
+              <div class="multiband-visual">
+                <img
+                  class="device-shot multiband-device"
+                  src="/assets/screens/multiband-calendar.png"
+                  width="868"
+                  height="1024"
+                  loading="lazy"
+                  alt="BandTime all-bands calendar showing events from The Velvet Groove and Neon Brass with a private high-conflict overlap warning"
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -662,7 +610,8 @@
         <!-- SECTION 09: FINAL CTA BANNER -->
         <section id="download" class="section">
           <div class="container">
-            <div class="final-cta-card">
+            <div class="final-cta-card final-cta-split">
+              <div class="final-cta-copy">
               <span class="eyebrow-pill">BANDTIME — IN THE POCKET</span>
               <h2>Plan less. Play more.</h2>
               <p>
@@ -688,6 +637,17 @@
                 14-day free trial • iOS &amp; Android • Questions? Email
                 <a href="mailto:hello@bandtime.app" style="color: var(--brand-secondary); text-decoration: none;">hello@bandtime.app</a>
               </p>
+            </div>
+              <div class="final-cta-visual">
+                <img
+                  class="device-shot splash-device"
+                  src="/assets/screens/splash-in-the-pocket.png"
+                  width="733"
+                  height="1024"
+                  loading="lazy"
+                  alt="BandTime app launch screen: bandtime — In The Pocket — Plan less. Play more."
+                />
+              </div>
             </div>
           </div>
         </section>

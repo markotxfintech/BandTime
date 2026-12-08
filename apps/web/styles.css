@@ -1008,6 +1008,176 @@ h1, h2, h3, h4 {
     inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
+/* Device screenshots (transparent PNG hand/phone shots) */
+.device-shot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: auto;
+  max-width: 100%;
+  filter: drop-shadow(0 30px 50px rgba(0, 0, 0, 0.5));
+}
+
+.hero-device {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 98%);
+  mask-image: linear-gradient(180deg, #000 72%, transparent 98%);
+}
+
+.phone-glow.cyan {
+  background:
+    radial-gradient(circle at 35% 35%, rgba(70, 187, 202, 0.32), transparent 60%),
+    radial-gradient(circle at 70% 70%, rgba(138, 56, 245, 0.3), transparent 62%);
+}
+
+/* Setlist spotlight (inside #features) */
+.spotlight-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 40px;
+  align-items: center;
+  margin-top: 56px;
+  padding: 32px;
+  border-radius: var(--radius-2xl);
+  background: linear-gradient(135deg, rgba(46, 28, 79, 0.55) 0%, rgba(30, 27, 46, 0.9) 70%);
+  border: 1px solid rgba(138, 56, 245, 0.4);
+}
+
+.spotlight-visual {
+  display: flex;
+  justify-content: center;
+}
+
+.setlist-device {
+  width: 112%;
+  max-width: 640px;
+  margin: -24px -6%;
+}
+
+.spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spotlight-copy h3 {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.spotlight-copy p {
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.spotlight-copy strong {
+  color: var(--brand-accent);
+}
+
+/* Touring visual */
+.touring-visual {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.touring-device {
+  width: 100%;
+  max-width: 340px;
+}
+
+/* Multi-band split banner */
+.multiband-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 32px;
+  align-items: center;
+  text-align: left;
+  padding: 44px 0 0 44px;
+  overflow: hidden;
+}
+
+.multiband-split p {
+  margin: 0;
+}
+
+.multiband-copy {
+  padding-bottom: 44px;
+}
+
+.mb-conflict-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(69, 26, 40, 0.6);
+  border: 1px solid rgba(255, 77, 109, 0.5);
+  color: #FF9AAE;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mb-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--status-danger);
+  box-shadow: 0 0 8px rgba(255, 77, 109, 0.8);
+}
+
+.multiband-visual {
+  align-self: end;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.multiband-device {
+  width: 100%;
+  max-width: 460px;
+  filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.45));
+}
+
+/* Final CTA split */
+.final-cta-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 24px;
+  align-items: center;
+  text-align: left;
+  padding: 48px 0 0 48px;
+  overflow: hidden;
+}
+
+.final-cta-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 48px;
+}
+
+.final-cta-copy .store-row {
+  justify-content: flex-start;
+}
+
+.final-cta-visual {
+  align-self: end;
+  display: flex;
+  justify-content: center;
+}
+
+.splash-device {
+  width: 100%;
+  max-width: 340px;
+}
+
 /* Centered Action Cards (/confirmed, /join) */
 .center-main {
   flex: 1;
@@ -1202,6 +1372,34 @@ h1, h2, h3, h4 {
   .nav-links {
     display: none;
   }
+  .spotlight-split,
+  .multiband-split,
+  .final-cta-split {
+    grid-template-columns: 1fr;
+  }
+  .multiband-split,
+  .final-cta-split {
+    padding: 36px 28px 0;
+    text-align: center;
+  }
+  .multiband-copy,
+  .final-cta-copy {
+    padding-bottom: 0;
+    align-items: center;
+  }
+  .final-cta-copy .store-row {
+    justify-content: center;
+  }
+  .multiband-visual {
+    justify-content: center;
+  }
+  .hero-device {
+    max-width: 340px;
+  }
+  .multiband-device,
+  .splash-device {
+    max-width: 320px;
+  }
 }
 
 @media (max-width: 600px) {
@@ -1218,5 +1416,13 @@ h1, h2, h3, h4 {
   .action-card-body,
   .prose-card {
     padding: 26px 20px;
+  }
+  .multiband-split,
+  .final-cta-split {
+    padding: 28px 20px 0;
+  }
+  .spotlight-split {
+    padding: 22px 18px;
+    margin-top: 40px;
   }
 }
