@@ -99,9 +99,9 @@ h1, h2, h3, h4 {
 /* Floating Liquid Glass Header (matched 1:1 with Figma node 95:342) */
 .site-header {
   position: sticky;
-  top: 52px;
+  top: 40px;
   z-index: 50;
-  margin-top: 52px;
+  margin-top: 40px;
   padding: 0 24px;
   pointer-events: none;
 }
@@ -183,7 +183,7 @@ h1, h2, h3, h4 {
 }
 
 section[id] {
-  scroll-margin-top: 156px;
+  scroll-margin-top: 144px;
 }
 
 /* Buttons */
