@@ -849,45 +849,83 @@
           btnMonthly.addEventListener('click', function () { setPlan('monthly'); });
         }
 
-        // Testimonials horizontal carousel controls & dynamic dots
+        // Seamless infinite testimonials carousel (15s auto-scroll + manual controls)
         var track = document.getElementById('testimonials-track');
         var prevBtn = document.getElementById('testi-prev');
         var nextBtn = document.getElementById('testi-next');
         var dotsWrap = document.getElementById('carousel-dots');
         if (track && dotsWrap) {
-          var cards = Array.prototype.slice.call(track.querySelectorAll('.testimonial-card'));
-          var dots = cards.map(function (_card, idx) {
+          var originalCards = Array.prototype.slice.call(track.querySelectorAll('.testimonial-card'));
+          var count = originalCards.length;
+
+          // Append cloned set so forward/backward scrolling loops seamlessly without rewind jump
+          originalCards.forEach(function (card) {
+            var clone = card.cloneNode(true);
+            clone.setAttribute('aria-hidden', 'true');
+            track.appendChild(clone);
+          });
+
+          function getStep() {
+            if (!originalCards[0]) return 340;
+            return originalCards[0].getBoundingClientRect().width + 20;
+          }
+
+          var dots = originalCards.map(function (_card, idx) {
             var d = document.createElement('button');
             d.type = 'button';
             d.className = 'carousel-dot' + (idx === 0 ? ' active' : '');
             d.setAttribute('aria-label', 'Show testimonial ' + (idx + 1));
             d.addEventListener('click', function () {
-              cards[idx].scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+              track.scrollTo({ left: idx * getStep(), behavior: 'smooth' });
+              startAutoScroll();
             });
             dotsWrap.appendChild(d);
             return d;
           });
 
-          function getStep() {
-            if (!cards[0]) return 340;
-            return cards[0].getBoundingClientRect().width + 20;
+          var resetTimer = null;
+          function normalizeLoopPosition() {
+            var step = getStep();
+            var loopWidth = count * step;
+            if (track.scrollLeft >= loopWidth - 4) {
+              var prevBehavior = track.style.scrollBehavior;
+              track.style.scrollBehavior = 'auto';
+              track.scrollLeft = track.scrollLeft - loopWidth;
+              track.style.scrollBehavior = prevBehavior || '';
+            }
           }
 
           function syncDots() {
             var step = getStep();
-            var idx = Math.max(0, Math.min(cards.length - 1, Math.round(track.scrollLeft / step)));
+            var rawIdx = Math.round(track.scrollLeft / step);
+            var activeIdx = ((rawIdx % count) + count) % count;
             dots.forEach(function (d, i) {
-              d.classList.toggle('active', i === idx);
+              d.classList.toggle('active', i === activeIdx);
             });
+            clearTimeout(resetTimer);
+            resetTimer = setTimeout(normalizeLoopPosition, 380);
           }
 
           function scrollNext() {
             var step = getStep();
-            if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 10) {
-              track.scrollTo({ left: 0, behavior: 'smooth' });
-            } else {
-              track.scrollBy({ left: step, behavior: 'smooth' });
+            var loopWidth = count * step;
+            if (track.scrollLeft >= loopWidth - 4) {
+              track.style.scrollBehavior = 'auto';
+              track.scrollLeft = track.scrollLeft - loopWidth;
+              track.style.scrollBehavior = '';
             }
+            track.scrollBy({ left: step, behavior: 'smooth' });
+          }
+
+          function scrollPrev() {
+            var step = getStep();
+            var loopWidth = count * step;
+            if (track.scrollLeft <= 4) {
+              track.style.scrollBehavior = 'auto';
+              track.scrollLeft = track.scrollLeft + loopWidth;
+              track.style.scrollBehavior = '';
+            }
+            track.scrollBy({ left: -step, behavior: 'smooth' });
           }
 
           var autoTimer = null;
@@ -910,12 +948,7 @@
 
           if (prevBtn) {
             prevBtn.addEventListener('click', function () {
-              var step = getStep();
-              if (track.scrollLeft <= 10) {
-                track.scrollTo({ left: track.scrollWidth, behavior: 'smooth' });
-              } else {
-                track.scrollBy({ left: -step, behavior: 'smooth' });
-              }
+              scrollPrev();
               startAutoScroll();
             });
           }
