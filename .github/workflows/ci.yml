@@ -3,8 +3,16 @@ name: BandTime CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'supabase/**'
+      - '.github/workflows/ci.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'supabase/**'
+      - '.github/workflows/ci.yml'
 
 jobs:
   database-and-rls-tests:
