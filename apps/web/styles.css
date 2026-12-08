@@ -955,8 +955,57 @@ h1, h2, h3, h4 {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+/* Liquid Glass Store Badge Buttons (matched 1:1 with Figma nodes 83:1738 & 83:1746) */
+.store-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(46, 42, 68, 0.78) 0%, rgba(28, 25, 44, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-decoration: none;
+  transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.store-badge-btn img {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+
+.store-badge-btn:hover {
+  transform: translateY(-2px);
+}
+
+.store-badge-btn:active {
+  transform: scale(0.98);
+}
+
+.store-badge-btn.apple:hover {
+  border-color: rgba(232, 225, 56, 0.65);
+  box-shadow:
+    0 14px 32px rgba(232, 225, 56, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.store-badge-btn.google:hover {
+  border-color: rgba(70, 187, 202, 0.65);
+  box-shadow:
+    0 14px 32px rgba(70, 187, 202, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
 /* Centered Action Cards (/confirmed, /join) */
