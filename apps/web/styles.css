@@ -96,23 +96,38 @@ h1, h2, h3, h4 {
   letter-spacing: -0.025em;
 }
 
-/* Sticky Glass Header */
+/* Floating Liquid Glass Header (matched 1:1 with Figma node 95:342) */
 .site-header {
-  padding: 16px 0;
-  border-bottom: 1px solid rgba(49, 44, 71, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  background: rgba(22, 20, 33, 0.78);
   position: sticky;
-  top: 0;
+  top: 52px;
   z-index: 50;
+  margin-top: 52px;
+  padding: 0 24px;
+  pointer-events: none;
 }
 
 .header-inner {
+  pointer-events: auto;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 16px 28px;
+  border-radius: 30px;
+  background: linear-gradient(
+    180deg,
+    rgba(245, 209, 231, 0.19) 0%,
+    rgba(195, 165, 195, 0.14) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 20px;
 }
 
 .brand-lockup {
@@ -141,19 +156,34 @@ h1, h2, h3, h4 {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 32px;
 }
 
 .nav-links a {
-  color: var(--text-secondary);
+  color: rgba(247, 245, 252, 0.92);
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   transition: color 0.15s ease;
 }
 
 .nav-links a:hover {
-  color: var(--text-primary);
+  color: var(--brand-accent);
+}
+
+.site-header .btn-gradient {
+  border-radius: 14px;
+  padding: 12px 24px;
+  font-size: 14px;
+  box-shadow:
+    0 0 24px rgba(70, 187, 202, 0.32),
+    0 8px 22px rgba(138, 56, 245, 0.42);
+}
+
+section[id] {
+  scroll-margin-top: 156px;
 }
 
 /* Buttons */
@@ -1371,6 +1401,15 @@ h1, h2, h3, h4 {
   }
   .nav-links {
     display: none;
+  }
+  .site-header {
+    top: 16px;
+    margin-top: 16px;
+    padding: 0 16px;
+  }
+  .header-inner {
+    padding: 12px 18px;
+    border-radius: 24px;
   }
   .spotlight-split,
   .multiband-split,
