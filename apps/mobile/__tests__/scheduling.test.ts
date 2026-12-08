@@ -4,7 +4,9 @@ import {
   AVAILABILITY_OPTIONS,
   buildMonthGrid,
   buildWeekStrip,
+  computeWeekMultiDaySpans,
   groupCalendarItemsByDay,
+  isMultiDayCalendarItem,
   toDateKey,
 } from '@/lib/scheduling';
 import { purgeBandCache, queryKeys } from '@/lib/queryKeys';
@@ -85,5 +87,65 @@ describe('Phase 2 Calendar grid & scheduling helpers', () => {
     expect(qc.getQueryData(queryKeys.bandPolls(uid, 'band-b'))).toBeUndefined();
     expect(qc.getQueryData(queryKeys.bandEvents(uid, 'band-a'))).toEqual([{ id: 'ea' }]);
     expect(qc.getQueryData(queryKeys.bandPolls(uid, 'band-a'))).toEqual([{ id: 'pa' }]);
+  });
+
+  it('computes continuous multi-day span bars across week boundaries with non-overlapping lanes', () => {
+    const grid = buildMonthGrid(2026, 11, new Date(2026, 11, 8));
+    // Row 4 is Dec 28, 2026 (Mon) .. Jan 3, 2027 (Sun)
+    const row = grid.slice(28, 35);
+    const makeItem = (
+      id: string,
+      start: Date,
+      end: Date
+    ): UnifiedCalendarItem => ({
+      item_type: 'event',
+      item_id: id,
+      band_id: 'band-a',
+      band_name: 'Flow',
+      band_color_hex: '#FF7A00',
+      title: id,
+      subtitle: null,
+      status: 'confirmed',
+      event_type: 'travel',
+      rsvp_status: 'going',
+      rsvp_note: null,
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      time_zone: 'Europe/Belgrade',
+      location_name: null,
+      is_busy: true,
+      poll_id: null,
+      has_conflict: false,
+      highest_conflict_severity: null,
+    });
+
+    const singleDay = makeItem('single', new Date(2026, 11, 29, 10, 0), new Date(2026, 11, 29, 12, 0));
+    const tourA = makeItem('tour-a', new Date(2026, 11, 27, 9, 0), new Date(2026, 11, 31, 22, 0));
+    const tourB = makeItem('tour-b', new Date(2026, 11, 31, 0, 0), new Date(2027, 0, 8, 23, 59));
+
+    expect(isMultiDayCalendarItem(singleDay)).toBe(false);
+    expect(isMultiDayCalendarItem(tourA)).toBe(true);
+    expect(isMultiDayCalendarItem(tourB)).toBe(true);
+
+    const spans = computeWeekMultiDaySpans(row, [singleDay, tourA, tourB], 2);
+    expect(spans).toHaveLength(2);
+    // tourA continues from Dec 27 (left) through Dec 31 (col 3)
+    expect(spans[0]).toMatchObject({
+      item: tourA,
+      startCol: 0,
+      endCol: 3,
+      continuesLeft: true,
+      continuesRight: false,
+      lane: 0,
+    });
+    // tourB starts Dec 31 (col 3, overlaps tourA -> lane 1) and continues past Jan 3 (right)
+    expect(spans[1]).toMatchObject({
+      item: tourB,
+      startCol: 3,
+      endCol: 6,
+      continuesLeft: false,
+      continuesRight: true,
+      lane: 1,
+    });
   });
 });

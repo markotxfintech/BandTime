@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,7 @@ import {
   UIManager,
   View,
 } from 'react-native';
-import { ScrollView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,9 +38,11 @@ import { queryKeys } from '@/lib/queryKeys';
 import {
   buildMonthGrid,
   buildWeekStrip,
+  computeWeekMultiDaySpans,
   formatShortDate,
   formatTimeRange,
   groupCalendarItemsByDay,
+  isMultiDayCalendarItem,
   toDateKey,
   type CalendarDayCell,
 } from '@/lib/scheduling';
@@ -253,20 +255,87 @@ export default function CalendarScreen() {
     setExpandedMonth((prev) => !prev);
   };
 
-  const shiftRange = (delta: number) => {
-    setAnchorDate((prev) => {
-      if (expandedMonth) {
-        return new Date(prev.getFullYear(), prev.getMonth() + delta, 1);
-      }
-      return new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7);
-    });
-  };
+  const shiftRange = useCallback(
+    (delta: number) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setAnchorDate((prev) => {
+        if (expandedMonth) {
+          return new Date(prev.getFullYear(), prev.getMonth() + delta, 1);
+        }
+        const next = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7);
+        setSelectedDateKey(toDateKey(next));
+        return next;
+      });
+    },
+    [expandedMonth]
+  );
+
+  const calendarSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-24, 24])
+        .failOffsetY([-18, 18])
+        .runOnJS(true)
+        .onEnd((e) => {
+          if (e.translationX <= -40 || e.velocityX <= -400) {
+            shiftRange(1);
+          } else if (e.translationX >= 40 || e.velocityX >= 400) {
+            shiftRange(-1);
+          }
+        }),
+    [shiftRange]
+  );
 
   const getItemColor = (item: UnifiedCalendarItem) => {
     if (item.item_type === 'personal_event') return colors.textMuted;
     if (item.item_type === 'poll_option') return primitives.violet400;
     if (item.band_id && bandColorMap[item.band_id]) return bandColorMap[item.band_id];
     return colors.brandPrimary;
+  };
+
+  const renderWeekSpanBars = (row: CalendarDayCell[], rowKey: string) => {
+    const spans = computeWeekMultiDaySpans(row, visibleItems, 2);
+    if (spans.length === 0) return null;
+    const laneCount = Math.max(...spans.map((s) => s.lane)) + 1;
+    const LANE_H = 3.5;
+    const LANE_GAP = 2.5;
+    const totalH = laneCount * LANE_H + (laneCount - 1) * LANE_GAP;
+
+    return (
+      <View style={[styles.spanTrack, { height: totalH }]} pointerEvents="none">
+        {spans.map((span) => {
+          const leftPct = (span.startCol / 7) * 100;
+          const widthPct = ((span.endCol - span.startCol + 1) / 7) * 100;
+          const barColor = getItemColor(span.item);
+          return (
+            <View
+              key={`${rowKey}-span-${span.item.item_id}-${span.lane}`}
+              style={{
+                position: 'absolute',
+                top: span.lane * (LANE_H + LANE_GAP),
+                left: `${leftPct}%`,
+                width: `${widthPct}%`,
+                height: LANE_H,
+                paddingLeft: span.continuesLeft ? 0 : 6,
+                paddingRight: span.continuesRight ? 0 : 6,
+              }}
+            >
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: barColor,
+                  borderTopLeftRadius: span.continuesLeft ? 0 : 999,
+                  borderBottomLeftRadius: span.continuesLeft ? 0 : 999,
+                  borderTopRightRadius: span.continuesRight ? 0 : 999,
+                  borderBottomRightRadius: span.continuesRight ? 0 : 999,
+                  opacity: 0.95,
+                }}
+              />
+            </View>
+          );
+        })}
+      </View>
+    );
   };
 
   const openItem = (item: UnifiedCalendarItem) => {
@@ -521,16 +590,17 @@ export default function CalendarScreen() {
         </View>
 
         {/* Calendar Card: Week Strip (03.1) or Cyan-Bordered Month Grid (03.2) */}
-        <View
-          style={[
-            styles.calendarCard,
-            {
-              backgroundColor: colors.bgSurface,
-              borderColor: expandedMonth ? 'rgba(70, 187, 202, 0.7)' : colors.borderSubtle,
-              borderWidth: expandedMonth ? 1.25 : 1,
-            },
-          ]}
-        >
+        <GestureDetector gesture={calendarSwipeGesture}>
+          <View
+            style={[
+              styles.calendarCard,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: expandedMonth ? 'rgba(70, 187, 202, 0.7)' : colors.borderSubtle,
+                borderWidth: expandedMonth ? 1.25 : 1,
+              },
+            ]}
+          >
           {expandedMonth ? (
             /* 03.2 MONTH GRID */
             <>
@@ -546,61 +616,66 @@ export default function CalendarScreen() {
 
               <View style={styles.gridRows}>
                 {cellRows.map((row, rowIndex) => (
-                  <View key={`row-${rowIndex}`} style={styles.weekRow}>
-                    {row.map((cell) => {
-                      const dayItems = itemsByDay[cell.dateKey] ?? [];
-                      const isSelected = cell.dateKey === selectedDateKey;
-                      return (
-                        <Pressable
-                          key={cell.dateKey}
-                          onPress={() => {
-                            setSelectedDateKey(cell.dateKey);
-                            setAnchorDate(cell.date);
-                          }}
-                          style={[
-                            styles.monthDayCell,
-                            isSelected
-                              ? { backgroundColor: primitives.yellow500 }
-                              : cell.isToday
-                              ? {
-                                  backgroundColor: colors.bgElevated,
-                                  borderColor: colors.brandSecondary,
-                                  borderWidth: 1.25,
-                                }
-                              : null,
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: isSelected
-                                ? primitives.neutral950
-                                : cell.inCurrentMonth
-                                ? colors.textPrimary
-                                : colors.borderStrong,
-                              fontSize: 13,
-                              fontWeight: isSelected || cell.isToday ? '800' : '500',
+                  <View key={`row-${rowIndex}`} style={styles.weekRowGroup}>
+                    <View style={styles.weekRow}>
+                      {row.map((cell) => {
+                        const dayItems = (itemsByDay[cell.dateKey] ?? []).filter(
+                          (item) => !isMultiDayCalendarItem(item)
+                        );
+                        const isSelected = cell.dateKey === selectedDateKey;
+                        return (
+                          <Pressable
+                            key={cell.dateKey}
+                            onPress={() => {
+                              setSelectedDateKey(cell.dateKey);
+                              setAnchorDate(cell.date);
                             }}
+                            style={[
+                              styles.monthDayCell,
+                              isSelected
+                                ? { backgroundColor: primitives.yellow500 }
+                                : cell.isToday
+                                ? {
+                                    backgroundColor: colors.bgElevated,
+                                    borderColor: colors.brandSecondary,
+                                    borderWidth: 1.25,
+                                  }
+                                : null,
+                            ]}
                           >
-                            {cell.dayOfMonth}
-                          </Text>
-                          <View style={styles.dotRow}>
-                            {dayItems.slice(0, 3).map((item, idx) => (
-                              <View
-                                key={`${cell.dateKey}-dot-${idx}`}
-                                style={[
-                                  styles.dot,
-                                  {
-                                    backgroundColor: isSelected
-                                      ? primitives.neutral950
-                                      : getItemColor(item),
-                                  },
-                                ]}
-                              />
-                            ))}
-                          </View>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={{
+                                color: isSelected
+                                  ? primitives.neutral950
+                                  : cell.inCurrentMonth
+                                  ? colors.textPrimary
+                                  : colors.borderStrong,
+                                fontSize: 13,
+                                fontWeight: isSelected || cell.isToday ? '800' : '500',
+                              }}
+                            >
+                              {cell.dayOfMonth}
+                            </Text>
+                            <View style={styles.dotRow}>
+                              {dayItems.slice(0, 3).map((item, idx) => (
+                                <View
+                                  key={`${cell.dateKey}-dot-${idx}`}
+                                  style={[
+                                    styles.dot,
+                                    {
+                                      backgroundColor: isSelected
+                                        ? primitives.neutral950
+                                        : getItemColor(item),
+                                    },
+                                  ]}
+                                />
+                              ))}
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    {renderWeekSpanBars(row, `m-${rowIndex}`)}
                   </View>
                 ))}
               </View>
@@ -625,66 +700,71 @@ export default function CalendarScreen() {
             </>
           ) : (
             /* 03.1 COMPACT WEEK STRIP WITH YELLOW VERTICAL PILL */
-            <View style={styles.weekRow}>
-              {(cellRows[0] ?? []).map((cell, idx) => {
-                const dayItems = itemsByDay[cell.dateKey] ?? [];
-                const isSelected = cell.dateKey === selectedDateKey;
-                return (
-                  <Pressable
-                    key={cell.dateKey}
-                    onPress={() => {
-                      setSelectedDateKey(cell.dateKey);
-                      setAnchorDate(cell.date);
-                    }}
-                    style={[
-                      styles.weekPillCell,
-                      isSelected
-                        ? { backgroundColor: primitives.yellow500 }
-                        : cell.isToday
-                        ? {
-                            backgroundColor: colors.bgElevated,
-                            borderColor: colors.brandSecondary,
-                            borderWidth: 1,
-                          }
-                        : null,
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: isSelected ? primitives.neutral950 : colors.textMuted,
-                        fontSize: 11,
-                        fontWeight: '600',
+            <View style={styles.weekRowGroup}>
+              <View style={styles.weekRow}>
+                {(cellRows[0] ?? []).map((cell, idx) => {
+                  const dayItems = (itemsByDay[cell.dateKey] ?? []).filter(
+                    (item) => !isMultiDayCalendarItem(item)
+                  );
+                  const isSelected = cell.dateKey === selectedDateKey;
+                  return (
+                    <Pressable
+                      key={cell.dateKey}
+                      onPress={() => {
+                        setSelectedDateKey(cell.dateKey);
+                        setAnchorDate(cell.date);
                       }}
+                      style={[
+                        styles.weekPillCell,
+                        isSelected
+                          ? { backgroundColor: primitives.yellow500 }
+                          : cell.isToday
+                          ? {
+                              backgroundColor: colors.bgElevated,
+                              borderColor: colors.brandSecondary,
+                              borderWidth: 1,
+                            }
+                          : null,
+                      ]}
                     >
-                      {SHORT_WEEKDAYS[idx]}
-                    </Text>
-                    <Text
-                      style={{
-                        color: isSelected ? primitives.neutral950 : colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: '800',
-                      }}
-                    >
-                      {cell.dayOfMonth}
-                    </Text>
-                    <View style={styles.dotRow}>
-                      {dayItems.slice(0, 3).map((item, dotIdx) => (
-                        <View
-                          key={`${cell.dateKey}-wdot-${dotIdx}`}
-                          style={[
-                            styles.dot,
-                            {
-                              backgroundColor: isSelected
-                                ? primitives.neutral950
-                                : getItemColor(item),
-                            },
-                          ]}
-                        />
-                      ))}
-                    </View>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={{
+                          color: isSelected ? primitives.neutral950 : colors.textMuted,
+                          fontSize: 11,
+                          fontWeight: '600',
+                        }}
+                      >
+                        {SHORT_WEEKDAYS[idx]}
+                      </Text>
+                      <Text
+                        style={{
+                          color: isSelected ? primitives.neutral950 : colors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: '800',
+                        }}
+                      >
+                        {cell.dayOfMonth}
+                      </Text>
+                      <View style={styles.dotRow}>
+                        {dayItems.slice(0, 3).map((item, dotIdx) => (
+                          <View
+                            key={`${cell.dateKey}-wdot-${dotIdx}`}
+                            style={[
+                              styles.dot,
+                              {
+                                backgroundColor: isSelected
+                                  ? primitives.neutral950
+                                  : getItemColor(item),
+                              },
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {renderWeekSpanBars(cellRows[0] ?? [], 'w-0')}
             </View>
           )}
 
@@ -706,7 +786,8 @@ export default function CalendarScreen() {
             </View>
             <View style={[styles.expandUnderline, { backgroundColor: colors.brandSecondary }]} />
           </Pressable>
-        </View>
+          </View>
+        </GestureDetector>
 
         {/* Primary "+ New event" / "+ Propose date" button below Calendar */}
         <View style={styles.actionRow}>
@@ -911,7 +992,14 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
+  weekRowGroup: { width: '100%', gap: 2 },
   weekRow: { flexDirection: 'row', width: '100%' },
+  spanTrack: {
+    position: 'relative',
+    width: '100%',
+    marginTop: 1,
+    marginBottom: 2,
+  },
   weekdayHeaderCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
   gridRows: { gap: 4 },
   monthDayCell: {

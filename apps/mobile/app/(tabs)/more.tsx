@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   ChevronRight,
+  CreditCard,
   MapPin,
   PlusCircle,
   Settings,
@@ -16,6 +18,8 @@ import {
   BandMemberIcon,
   BandSongIcon,
 } from '@/components/BandTimeIcons';
+import { fetchUserSubscription } from '@/api/billing';
+import { computeSubscriptionAccess } from '@/lib/billing';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { BandSwitcherBar } from '@/components/BandSwitcherBar';
 import { en } from '@/i18n/en';
@@ -26,11 +30,12 @@ interface MenuItemRowProps {
   iconBg: string;
   title: string;
   subtitle: string;
+  badgeText?: string;
   disabled?: boolean;
   onPress: () => void;
 }
 
-function MenuItemRow({ icon, iconBg, title, subtitle, disabled, onPress }: MenuItemRowProps) {
+function MenuItemRow({ icon, iconBg, title, subtitle, badgeText, disabled, onPress }: MenuItemRowProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -51,6 +56,11 @@ function MenuItemRow({ icon, iconBg, title, subtitle, disabled, onPress }: MenuI
           {subtitle}
         </Text>
       </View>
+      {badgeText ? (
+        <View style={styles.badgePill}>
+          <Text style={styles.badgePillText}>{badgeText}</Text>
+        </View>
+      ) : null}
       <ChevronRight size={16} color={colors.textMuted} />
     </Pressable>
   );
@@ -58,8 +68,15 @@ function MenuItemRow({ icon, iconBg, title, subtitle, disabled, onPress }: MenuI
 
 export default function MoreScreen() {
   const { colors } = useTheme();
-  const { activeBand, signOut } = useBandContext();
+  const { user, activeBand, signOut } = useBandContext();
   const router = useRouter();
+
+  const { data: subscription } = useQuery({
+    queryKey: ['user-subscription', user?.id],
+    queryFn: fetchUserSubscription,
+    enabled: Boolean(user?.id),
+  });
+  const subAccess = useMemo(() => computeSubscriptionAccess(subscription), [subscription]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
@@ -156,6 +173,18 @@ export default function MoreScreen() {
             Account & privacy
           </Text>
           <MenuItemRow
+            icon={<CreditCard size={18} color={primitives.yellow500} />}
+            iconBg="#3D3A17"
+            title="Subscription & Billing"
+            subtitle="14-day free trial • $38/yr or $3.99/mo • All bands"
+            badgeText={subAccess.badgeText}
+            onPress={() =>
+              router.push(
+                subAccess.effectiveStatus === 'active' ? '/subscription/manage' : '/subscription'
+              )
+            }
+          />
+          <MenuItemRow
             icon={<Bell size={18} color={primitives.amber400} />}
             iconBg={primitives.amber900}
             title={en.notifications.title}
@@ -204,6 +233,19 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  badgePill: {
+    backgroundColor: '#3D3A17',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 225, 56, 0.45)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  badgePillText: {
+    color: primitives.yellow500,
+    fontSize: 10.5,
+    fontWeight: '800',
   },
   logoutBtn: {
     backgroundColor: primitives.coral500,

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -10,11 +9,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, X } from 'lucide-react-native';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import {
   ACTIVITY_TYPE_META,
   getParticipantDisplayName,
@@ -86,14 +87,20 @@ export function ActivityModal({
   const [participationScope, setParticipationScope] = useState<'all' | 'selected'>('all');
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmDialog, setConfirmDialog] = useState<'blank' | 'delete' | null>(null);
   const wasVisibleRef = useRef(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     const justOpened = visible && !wasVisibleRef.current;
     wasVisibleRef.current = visible;
+    if (!visible) {
+      setConfirmDialog(null);
+      return;
+    }
     if (!justOpened) return;
     setErrors({});
+    setConfirmDialog(null);
     if (editingActivity) {
       setActivityType(editingActivity.activity_type);
       setName(editingActivity.name);
@@ -156,14 +163,7 @@ export function ActivityModal({
 
     if (isBlankNewForm) {
       Keyboard.dismiss();
-      Alert.alert(
-        'Save the event?',
-        'No details were entered for this activity. Confirm to finish and keep your saved itinerary — you can add or edit activities anytime.',
-        [
-          { text: 'Keep editing', style: 'cancel' },
-          { text: 'Confirm', onPress: () => onClose() },
-        ]
-      );
+      setConfirmDialog('blank');
       return;
     }
 
@@ -521,16 +521,10 @@ export function ActivityModal({
           <View style={styles.footer}>
             {editingActivity && onDelete ? (
               <Pressable
-                onPress={() =>
-                  Alert.alert('Delete Activity', `Delete "${editingActivity.name}"?`, [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Delete Activity',
-                      style: 'destructive',
-                      onPress: () => onDelete(editingActivity.id),
-                    },
-                  ])
-                }
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setConfirmDialog('delete');
+                }}
                 style={styles.deleteBtn}
               >
                 <Text style={styles.deleteBtnText}>Delete</Text>
@@ -574,6 +568,70 @@ export function ActivityModal({
             )}
           </View>
         </KeyboardAvoidingView>
+
+        {confirmDialog ? (
+          <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            <ModalBackdrop align="center" onPress={() => setConfirmDialog(null)}>
+              <View
+                style={[
+                  styles.confirmDialog,
+                  {
+                    backgroundColor: modalSurfaceColors.background,
+                    borderColor: modalSurfaceColors.border,
+                  },
+                ]}
+              >
+                <Text style={styles.confirmTitle}>
+                  {confirmDialog === 'delete' ? 'Delete Activity' : 'Save the event?'}
+                </Text>
+                <Text style={styles.confirmMessage}>
+                  {confirmDialog === 'delete'
+                    ? `Delete "${editingActivity?.name ?? 'this activity'}"?`
+                    : 'No details were entered for this activity. Confirm to finish and keep your saved itinerary — you can add or edit activities anytime.'}
+                </Text>
+                <View style={styles.confirmBtnRow}>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => setConfirmDialog(null)}
+                    style={[styles.confirmBtn, styles.confirmBtnCancel]}
+                  >
+                    <Text style={styles.confirmBtnCancelText}>
+                      {confirmDialog === 'delete' ? 'Cancel' : 'Keep editing'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      const mode = confirmDialog;
+                      setConfirmDialog(null);
+                      if (mode === 'delete' && editingActivity && onDelete) {
+                        onDelete(editingActivity.id);
+                      } else {
+                        onClose();
+                      }
+                    }}
+                    style={[
+                      styles.confirmBtn,
+                      confirmDialog === 'delete'
+                        ? styles.confirmBtnDestructive
+                        : styles.confirmBtnPrimary,
+                    ]}
+                  >
+                    <Text
+                      style={
+                        confirmDialog === 'delete'
+                          ? styles.confirmBtnDestructiveText
+                          : styles.confirmBtnPrimaryText
+                      }
+                    >
+                      {confirmDialog === 'delete' ? 'Delete' : 'Confirm'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </ModalBackdrop>
+          </View>
+        ) : null}
       </SafeAreaView>
     </Modal>
   );
@@ -582,6 +640,75 @@ export function ActivityModal({
 const styles = StyleSheet.create({
   fullScreen: {
     flex: 1,
+  },
+  confirmDialog: {
+    width: '100%',
+    maxWidth: 340,
+    alignSelf: 'center',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    padding: 22,
+    gap: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.55,
+    shadowRadius: 28,
+    elevation: 24,
+  },
+  confirmTitle: {
+    color: primitives.white,
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  confirmMessage: {
+    color: primitives.neutral100,
+    fontSize: 14,
+    fontWeight: '500',
+    lineHeight: 21,
+  },
+  confirmBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  confirmBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  confirmBtnCancel: {
+    backgroundColor: '#3A3454',
+    borderWidth: 1,
+    borderColor: primitives.neutral600,
+  },
+  confirmBtnPrimary: {
+    backgroundColor: primitives.cyan400,
+  },
+  confirmBtnDestructive: {
+    backgroundColor: primitives.coral500,
+  },
+  confirmBtnCancelText: {
+    color: primitives.neutral50,
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  confirmBtnPrimaryText: {
+    color: primitives.neutral950,
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  confirmBtnDestructiveText: {
+    color: primitives.white,
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   header: {
     flexDirection: 'row',

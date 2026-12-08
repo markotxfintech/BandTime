@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>BandTime</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="BandTime" />
+    <meta name="theme-color" content="#161421" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="stage-aura" aria-hidden="true"></div>
+    <div class="page-shell">
+      <main class="center-main">
+        <div class="action-card">
+          <div class="card-accent-bar"></div>
+          <div class="action-card-body">
+            <img
+              src="/apple-touch-icon.png"
+              width="84"
+              height="84"
+              alt="BandTime"
+              style="border-radius: 20px; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 12px 30px rgba(0,0,0,0.45);"
+            />
+            <div>
+              <h1 style="margin-bottom: 4px;">BandTime</h1>
+              <div class="brand-slogan" style="font-size: 11px;">In The Pocket</div>
+            </div>
+
+            <p id="status-msg" style="font-size: 14px;">
+              Tap below to jump straight into BandTime — or add this page to your Home Screen for a
+              1-tap BandTime app icon.
+            </p>
+
+            <a id="launch-btn" href="exp://192.168.31.25:8082" class="btn btn-gradient btn-lg btn-full">
+              Open BandTime Now
+            </a>
+
+            <div class="info-box" style="display: flex; flex-direction: column; gap: 8px;">
+              <label for="target-url" style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);">
+                Launcher target (Expo Dev or Standalone App):
+              </label>
+              <input
+                id="target-url"
+                type="text"
+                value="exp://192.168.31.25:8082"
+                style="width: 100%; background: var(--bg-canvas); color: var(--brand-secondary); border: 1px solid var(--border-default); border-radius: 10px; padding: 9px 11px; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;"
+              />
+              <div style="display: flex; gap: 8px;">
+                <button type="button" id="preset-expo" class="btn btn-secondary btn-sm" style="flex: 1;">
+                  Expo Dev
+                </button>
+                <button type="button" id="preset-native" class="btn btn-secondary btn-sm" style="flex: 1;">
+                  TestFlight (bandtime://)
+                </button>
+              </div>
+              <span style="font-size: 11.5px; color: var(--text-muted);">
+                iPhone tip: open this link in Safari → tap <strong>Share</strong> →
+                <strong>Add to Home Screen</strong>.
+              </span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        var STORAGE_KEY = 'bandtime_launcher_url';
+        var DEFAULT_EXPO = 'exp://192.168.31.25:8082';
+        var NATIVE_URL = 'bandtime://';
+
+        var params = new URLSearchParams(window.location.search);
+        var queryUrl = params.get('url');
+        var saved = queryUrl || localStorage.getItem(STORAGE_KEY) || DEFAULT_EXPO;
+        if (queryUrl) localStorage.setItem(STORAGE_KEY, queryUrl);
+
+        var input = document.getElementById('target-url');
+        var btn = document.getElementById('launch-btn');
+        var presetExpo = document.getElementById('preset-expo');
+        var presetNative = document.getElementById('preset-native');
+
+        function applyUrl(u) {
+          var clean = (u || '').trim() || DEFAULT_EXPO;
+          input.value = clean;
+          btn.setAttribute('href', clean);
+          localStorage.setItem(STORAGE_KEY, clean);
+        }
+
+        applyUrl(saved);
+
+        input.addEventListener('change', function () {
+          applyUrl(input.value);
+        });
+        presetExpo.addEventListener('click', function () {
+          applyUrl(DEFAULT_EXPO);
+        });
+        presetNative.addEventListener('click', function () {
+          applyUrl(NATIVE_URL);
+        });
+
+        // If launched from the Home Screen icon (standalone PWA mode), jump straight into BandTime
+        var isStandalone =
+          window.navigator.standalone === true ||
+          window.matchMedia('(display-mode: standalone)').matches;
+        if (isStandalone) {
+          document.getElementById('status-msg').textContent = 'Opening BandTime…';
+          setTimeout(function () {
+            window.location.href = input.value;
+          }, 120);
+        }
+      })();
+    </script>
+  </body>
+</html>

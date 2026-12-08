@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Modal,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -86,8 +85,7 @@ export function BandAlertHost() {
             : undefined
         }
       >
-        <Pressable
-          onPress={(e) => e.stopPropagation()}
+        <View
           style={[
             styles.dialog,
             {
@@ -134,7 +132,7 @@ export function BandAlertHost() {
               );
             })}
           </View>
-        </Pressable>
+        </View>
       </ModalBackdrop>
     </Modal>
   );

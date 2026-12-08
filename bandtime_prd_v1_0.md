@@ -1,6 +1,6 @@
-# BandTime — PRD v1.2 (Product & Website Source of Truth)
+# BandTime — PRD v1.3 (Product, Monetization & Website Source of Truth)
 
-English product, architecture, and website source of truth for **BandTime (`bandtime.app`)** — *"Plan less. Play more."* / *"In The Pocket"*. Approved product direction is multi-band foundation, structured availability voting, unified conflict-aware calendar, touring & gig logistics, setlists, and band file management.
+English product, monetization, architecture, and website source of truth for **BandTime (`bandtime.app`)** — **"In The Pocket"** (*"Plan less. Play more."*). Approved product direction is multi-band foundation, structured availability voting, unified conflict-aware calendar with multi-day spans & swipe navigation, touring & gig logistics, setlists, band file management, and uniform cross-platform subscriptions.
 
 ## 1. Product overview
 
@@ -352,3 +352,36 @@ Any redesigned website deployed to `apps/web/` on Netlify **must preserve** thes
 - **`/join` & `/join/*`** (`apps/web/join/index.html`) — Band invitation deep-link bridge (`bandtime://join/<token>`).
 - **`/privacy`** (`apps/web/privacy/index.html`) — App Store & Google Play privacy policy.
 - **`/support`** (`apps/web/support/index.html`) — Support & contact page (`support@bandtime.app`).
+- **`/terms`** (`apps/web/terms/index.html`) — Terms of Service (uniform subscriptions, 14-day trial, user content ownership, ATA Carnet verification disclaimer).
+
+---
+
+## 18. v1.3 Monetization, Calendar Polish & TestFlight Readiness
+
+### 18.1 Uniform Cross-Platform Subscriptions (iOS App Store & Google Play)
+- **Pricing Philosophy:** One flat price per user account — **no crippled read-only tiers**. A single subscription follows the musician across **unlimited band workspaces** with 100% of features unlocked for every member.
+- **Plans (Synced 1:1 with `bandtime.app`):**
+  - **14-Day Free Trial:** Auto-provisioned for all new accounts via `public.ensure_user_subscription()`.
+  - **Annual Plan (Most Popular — Save 20%):** **`$38.00 / user / year`** (`$3.16 / month`, iOS product ID `app.bandtime.pro.annual`, Android product ID `bandtime_pro_annual`).
+  - **Monthly Plan:** **`$3.99 / user / month`** (iOS product ID `app.bandtime.pro.monthly`, Android product ID `bandtime_pro_monthly`).
+- **Database Schema (`public.user_subscriptions`):**
+  - Stores `user_id`, `status` (`trialing | active | grace_period | canceled | expired`), `plan_id` (`annual | monthly`), `store` (`apple_app_store | google_play | expo_sandbox`), `product_id`, `trial_started_at`, `trial_ends_at`, `current_period_end`, `will_renew`, and `original_transaction_id` with strict user-owned RLS.
+- **Mobile Screens:**
+  - **Paywall & Plan Picker (`app/subscription/index.tsx`):** Official `BandTimeLogoFull` lockup, live trial/pro status pill, Annual vs. Monthly selector cards, Stage Neon gradient CTA (`Continue with Apple` / `Continue with Google Play` / `Start 14-Day Free Trial`), 6 full-power feature checkmarks, *"Put it in perspective"* Gear Reality Check (2 sets of 10–46 strings/year, 3 pairs of drumsticks, 1 broken patch cable), mandatory **Restore Purchases** button, OS **Manage Subscription** link, auto-renewal legal disclosure, and clickable `Terms of Service` / `Privacy Policy` / `Support` links.
+  - **Manage Subscription (`app/subscription/manage.tsx`):** Active plan summary, store badge, band coverage count, Switch Plan, Manage in App Store / Google Play deep-link, Restore Purchases, and a dev-only Expo Go QA Sandbox switcher (`14d Trial`, `Annual Pro`, `Monthly Pro`, `Expired`).
+  - **Entry Point:** **More → Subscription & Billing** displays a live status pill (`Trial • 14d left`, `Annual Pro`, `Monthly Pro`, `Expired`).
+
+### 18.2 Calendar Multi-Day Span Connectors & Swipe Navigation
+- **Multi-Day Event Connector Bars (`src/lib/scheduling.ts`, `app/(tabs)/calendar.tsx`):** Events spanning 2+ calendar days (such as multi-day travel or tours) render as continuous `3.5px` band-colored horizontal bars underneath each 7-day calendar row (both Month Grid and Week Strip), with rounded start/end caps, flat week-boundary continuation edges, and up to 2 non-overlapping stacked lanes. Single-day events continue to display as dots inside the day cell.
+- **Horizontal Swipe Navigation (`app/(tabs)/calendar.tsx`):** Swiping left/right on the calendar card jumps smoothly to the next/previous week (when collapsed, advancing the selected day pill by `±7` days) or next/previous month (when expanded), without interfering with vertical scroll or day taps.
+
+### 18.3 iOS Fabric Modal & Touch Reliability
+- **In-Modal Confirmation Overlays:** Full-screen modals (`ActivityModal.tsx`, `FilePickerModal.tsx`) render confirmation dialogs and error banners directly inside the active `<Modal>` instead of invoking a second competing root `<Modal>` via `Alert.alert`, preventing dropped touches and simultaneous iOS dismissal freezes.
+- **Global Alert Host (`BandAlertHost.tsx`):** Uses a non-capturing `<View>` card inside `ModalBackdrop` so alert buttons respond crisply on the first tap across iOS Fabric and Android.
+
+### 18.4 TestFlight & Store Release Checklist
+- **App Config (`apps/mobile/app.json`):** `com.bandtime.app` (iOS & Android), `scheme: "bandtime"`, `usesAppleSignIn: true`, `newArchEnabled: true`.
+- **Before App Store Connect / TestFlight Upload:**
+  1. Configure `eas.json` (`eas build:configure`) and add App Store icon (`1024x1024`) + adaptive icon assets.
+  2. Create `app.bandtime.pro.annual` (`$38.00/yr` + 14-day free trial intro offer) and `app.bandtime.pro.monthly` (`$3.99/mo` + 14-day free trial intro offer) in App Store Connect & Google Play Console.
+  3. Wire native StoreKit 2 / Google Play Billing (`react-native-purchases` or `expo-iap`) inside `src/api/billing.ts` for native builds while keeping the same UI & Supabase sync.
