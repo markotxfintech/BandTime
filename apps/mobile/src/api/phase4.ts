@@ -516,6 +516,88 @@ export async function setEventLinkedSetlist(params: {
   if (insErr) throw insErr;
 }
 
+export interface EventEquipmentItem {
+  id: string;
+  band_id: string;
+  event_id: string;
+  equipment_id: string | null;
+  equipment_name_snapshot: string;
+  category_snapshot: EquipmentCategory;
+  quantity_assigned: number;
+  is_packed: boolean;
+  packed_at: string | null;
+  notes: string | null;
+}
+
+export async function fetchEventEquipment(eventId: string): Promise<EventEquipmentItem[]> {
+  const { data, error } = await supabase
+    .from('event_equipment')
+    .select(
+      'id, band_id, event_id, equipment_id, equipment_name_snapshot, category_snapshot, quantity_assigned, is_packed, packed_at, notes'
+    )
+    .eq('event_id', eventId)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as EventEquipmentItem[];
+}
+
+export async function setEventLinkedEquipment(params: {
+  bandId: string;
+  eventId: string;
+  items: Array<{ id: string; name: string; category: EquipmentCategory }>;
+}): Promise<void> {
+  const existing = await fetchEventEquipment(params.eventId);
+  const existingByEqId = new Map(
+    existing
+      .filter((row) => Boolean(row.equipment_id))
+      .map((row) => [row.equipment_id as string, row])
+  );
+  const desiredIds = new Set(params.items.map((it) => it.id));
+
+  // Delete deselected items
+  const toDeleteIds = existing
+    .filter((row) => !row.equipment_id || !desiredIds.has(row.equipment_id))
+    .map((row) => row.id);
+
+  if (toDeleteIds.length > 0) {
+    const { error: delErr } = await supabase
+      .from('event_equipment')
+      .delete()
+      .in('id', toDeleteIds);
+    if (delErr) throw delErr;
+  }
+
+  // Insert newly selected items (keeping existing rows + their is_packed state untouched)
+  const toInsert = params.items
+    .filter((it) => !existingByEqId.has(it.id))
+    .map((it) => ({
+      band_id: params.bandId,
+      event_id: params.eventId,
+      equipment_id: it.id,
+      equipment_name_snapshot: it.name,
+      category_snapshot: it.category,
+      quantity_assigned: 1,
+      is_packed: false,
+    }));
+
+  if (toInsert.length > 0) {
+    const { error: insErr } = await supabase.from('event_equipment').insert(toInsert);
+    if (insErr) throw insErr;
+  }
+}
+
+export async function toggleEventEquipmentPacked(
+  eventEquipmentId: string,
+  isPacked: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from('event_equipment')
+    .update({ is_packed: isPacked })
+    .eq('id', eventEquipmentId);
+  if (error) throw error;
+}
+
 export async function fetchSetlistDetail(setlistId: string): Promise<{
   setlist: Setlist;
   items: SetlistItemWithSong[];

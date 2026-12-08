@@ -5,21 +5,26 @@ import {
   Keyboard,
   LayoutAnimation,
   Linking,
+  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   UIManager,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Pencil } from 'lucide-react-native';
+import { Check, Pencil, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
+import { FilePickerModal } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import {
   cancelBandEvent,
   confirmBandEvent,
@@ -27,8 +32,17 @@ import {
   setEventRsvp,
 } from '@/api/phase2';
 import { fetchBandConversations } from '@/api/phase3';
-import { fetchEventSetlists } from '@/api/phase4';
-import { fetchEventFiles, shareBandFile } from '@/api/files';
+import {
+  fetchBandEquipmentInventory,
+  fetchBandSetlists,
+  fetchEquipmentGroups,
+  fetchEventEquipment,
+  fetchEventSetlists,
+  setEventLinkedEquipment,
+  setEventLinkedSetlist,
+  toggleEventEquipmentPacked,
+} from '@/api/phase4';
+import { fetchBandFiles, fetchEventFiles, setEventAttachedFiles, shareBandFile } from '@/api/files';
 import {
   BandFileIcon,
   BandInstrumentIcon,
@@ -82,12 +96,55 @@ export default function EventDetailScreen() {
     enabled: Boolean(id && userId),
   });
 
+  const { data: eventEquipment = [] } = useQuery({
+    queryKey: ['event-equipment', id],
+    queryFn: () => fetchEventEquipment(id!),
+    enabled: Boolean(id && userId),
+  });
+
   const eventConv = bandConvs.find((c) => c.event_id === id) ?? bandConvs[0] ?? null;
   const linkedSetlist = eventSetlists[0] ?? null;
 
   const myParticipant = data?.participants.find((p) => p.user_id === userId) ?? null;
   const bandMembership = bands.find((b) => b.band_id === data?.event.band_id) ?? null;
   const isAdmin = bandMembership?.role === 'owner' || bandMembership?.role === 'admin';
+
+  // Admin-only band catalogs for linking Setlist / Equipment directly from Event Detail
+  const { data: bandSetlists = [] } = useQuery({
+    queryKey: ['band-setlists-picker', eventBandId],
+    queryFn: () => fetchBandSetlists(eventBandId!),
+    enabled: Boolean(isAdmin && eventBandId),
+  });
+
+  const { data: bandEquipment = [] } = useQuery({
+    queryKey: ['band-equipment-picker', eventBandId],
+    queryFn: () => fetchBandEquipmentInventory(eventBandId!),
+    enabled: Boolean(isAdmin && eventBandId),
+  });
+
+  const { data: equipmentGroups = [] } = useQuery({
+    queryKey: ['equipment-groups-picker', userId],
+    queryFn: fetchEquipmentGroups,
+    enabled: Boolean(isAdmin && userId),
+  });
+
+  const { data: bandFiles = [] } = useQuery({
+    queryKey:
+      userId && eventBandId ? queryKeys.bandFiles(userId, eventBandId) : ['anon', 'band-files'],
+    queryFn: () => fetchBandFiles(eventBandId!),
+    enabled: Boolean(isAdmin && eventBandId),
+  });
+  const approvedBandFiles = bandFiles.filter((f) => f.approval_status === 'approved');
+
+  const [setlistModalOpen, setSetlistModalOpen] = useState(false);
+  const [draftSetlistId, setDraftSetlistId] = useState<string | null>(null);
+  const [setlistError, setSetlistError] = useState<string | null>(null);
+
+  const [equipmentModalOpen, setEquipmentModalOpen] = useState(false);
+  const [draftEquipmentIds, setDraftEquipmentIds] = useState<string[]>([]);
+  const [equipmentError, setEquipmentError] = useState<string | null>(null);
+
+  const [filePickerOpen, setFilePickerOpen] = useState(false);
 
   const [selectedRsvp, setSelectedRsvp] = useState<RsvpStatus>('no_response');
   const [rsvpNote, setRsvpNote] = useState('');
@@ -138,6 +195,108 @@ export default function EventDetailScreen() {
     onSuccess: () => invalidateEventCaches(),
     onError: (err: Error) => Alert.alert('Could not cancel event', err.message),
   });
+
+  const linkSetlistMutation = useMutation({
+    mutationFn: async (setlistId: string | null) => {
+      if (!eventBandId || !id || !userId) throw new Error('Event context not ready.');
+      await setEventLinkedSetlist({
+        bandId: eventBandId,
+        eventId: id,
+        setlistId,
+        linkedBy: userId,
+      });
+    },
+    onSuccess: () => {
+      setSetlistError(null);
+      setSetlistModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['event-setlists', id] });
+    },
+    onError: (err: Error) => setSetlistError(err.message),
+  });
+
+  const linkEquipmentMutation = useMutation({
+    mutationFn: async (selectedIds: string[]) => {
+      if (!eventBandId || !id) throw new Error('Event context not ready.');
+      const chosen = bandEquipment
+        .filter((eq) => selectedIds.includes(eq.equipment_id))
+        .map((eq) => ({ id: eq.equipment_id, name: eq.name, category: eq.category }));
+      await setEventLinkedEquipment({
+        bandId: eventBandId,
+        eventId: id,
+        items: chosen,
+      });
+    },
+    onSuccess: () => {
+      setEquipmentError(null);
+      setEquipmentModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['event-equipment', id] });
+    },
+    onError: (err: Error) => setEquipmentError(err.message),
+  });
+
+  const togglePackedMutation = useMutation({
+    mutationFn: ({ eqRowId, isPacked }: { eqRowId: string; isPacked: boolean }) =>
+      toggleEventEquipmentPacked(eqRowId, isPacked),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['event-equipment', id] });
+    },
+    onError: (err: Error) => Alert.alert('Could not update checklist', err.message),
+  });
+
+  const attachFilesMutation = useMutation({
+    mutationFn: async (fileIds: string[]) => {
+      if (!eventBandId || !id || !userId) throw new Error('Event context not ready.');
+      await setEventAttachedFiles({
+        eventId: id,
+        bandId: eventBandId,
+        fileIds,
+        attachedBy: userId,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.eventFiles(id ?? '') });
+      queryClient.invalidateQueries({ queryKey: ['calendar-event-file-counts'] });
+      queryClient.invalidateQueries({ queryKey: ['home-event-file-counts'] });
+    },
+    onError: (err: Error) => Alert.alert('Could not attach files', err.message),
+  });
+
+  const openSetlistPicker = () => {
+    setDraftSetlistId(linkedSetlist?.id ?? null);
+    setSetlistError(null);
+    setSetlistModalOpen(true);
+  };
+
+  const openEquipmentPicker = () => {
+    const currentIds = eventEquipment
+      .map((row) => row.equipment_id)
+      .filter((eid): eid is string => Boolean(eid));
+    setDraftEquipmentIds(currentIds);
+    setEquipmentError(null);
+    setEquipmentModalOpen(true);
+  };
+
+  const toggleDraftEquipmentId = (eqId: string) => {
+    setDraftEquipmentIds((prev) =>
+      prev.includes(eqId) ? prev.filter((x) => x !== eqId) : [...prev, eqId]
+    );
+  };
+
+  const toggleEquipmentGroup = (groupItemIds: string[]) => {
+    const validIds = groupItemIds.filter((gid) =>
+      bandEquipment.some((eq) => eq.equipment_id === gid)
+    );
+    if (validIds.length === 0) return;
+    setDraftEquipmentIds((prev) => {
+      const allSelected = validIds.every((gid) => prev.includes(gid));
+      if (allSelected) {
+        return prev.filter((x) => !validIds.includes(x));
+      }
+      const next = new Set(prev);
+      for (const gid of validIds) next.add(gid);
+      return Array.from(next);
+    });
+  };
 
   const handleRsvpTap = (status: RsvpStatus) => {
     setSelectedRsvp(status);
@@ -608,31 +767,62 @@ export default function EventDetailScreen() {
                   Linked band resources
                 </Text>
 
-                <Pressable
-                  onPress={() =>
-                    linkedSetlist
-                      ? router.push(`/setlists/${linkedSetlist.id}`)
-                      : router.push('/setlists')
-                  }
-                  style={styles.kvRow}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {/* Setlist Row */}
+                <View style={styles.kvRow}>
+                  <Pressable
+                    onPress={() =>
+                      linkedSetlist
+                        ? router.push(`/setlists/${linkedSetlist.id}`)
+                        : isAdmin
+                        ? openSetlistPicker()
+                        : router.push('/setlists')
+                    }
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                  >
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
                       <BandSongIcon size={16} color={primitives.violet400} />
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Setlist</Text>
+                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {linkedSetlist ? (
+                      <Pressable onPress={() => router.push(`/setlists/${linkedSetlist.id}`)}>
+                        <Text
+                          style={{
+                            color: colors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: '600',
+                          }}
+                          numberOfLines={1}
+                        >
+                          {linkedSetlist.name} →
+                        </Text>
+                      </Pressable>
+                    ) : !isAdmin ? (
+                      <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
+                        None linked
+                      </Text>
+                    ) : null}
+                    {isAdmin ? (
+                      <Pressable
+                        onPress={openSetlistPicker}
+                        style={[
+                          styles.resourceActionPill,
+                          {
+                            backgroundColor: primitives.cyan900,
+                            borderColor: primitives.cyan500,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                          {linkedSetlist ? 'Change' : 'Select +'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
-                  <Text
-                    style={{
-                      color: linkedSetlist ? colors.textPrimary : colors.textMuted,
-                      fontSize: 13,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {linkedSetlist ? `${linkedSetlist.name} →` : 'None linked'}
-                  </Text>
-                </Pressable>
+                </View>
 
+                {/* Attached Files Row */}
                 <View style={styles.kvRow}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
@@ -640,17 +830,37 @@ export default function EventDetailScreen() {
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Attached files</Text>
                   </View>
-                  <Text
-                    style={{
-                      color: eventFiles.length > 0 ? colors.textPrimary : colors.textMuted,
-                      fontSize: 13,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {eventFiles.length > 0
-                      ? `${eventFiles.length} file${eventFiles.length === 1 ? '' : 's'}`
-                      : 'None attached'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text
+                      style={{
+                        color: eventFiles.length > 0 ? colors.textPrimary : colors.textMuted,
+                        fontSize: 13,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {eventFiles.length > 0
+                        ? `${eventFiles.length} file${eventFiles.length === 1 ? '' : 's'}`
+                        : isAdmin
+                        ? ''
+                        : 'None attached'}
+                    </Text>
+                    {isAdmin ? (
+                      <Pressable
+                        onPress={() => setFilePickerOpen(true)}
+                        style={[
+                          styles.resourceActionPill,
+                          {
+                            backgroundColor: primitives.cyan900,
+                            borderColor: primitives.cyan500,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                          {eventFiles.length > 0 ? 'Edit' : 'Attach +'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
 
                 {eventFiles.length > 0 ? (
@@ -694,17 +904,123 @@ export default function EventDetailScreen() {
                   </View>
                 ) : null}
 
-                <Pressable onPress={() => router.push('/equipment')} style={styles.kvRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {/* Equipment Checklist Row */}
+                <View style={styles.kvRow}>
+                  <Pressable
+                    onPress={() =>
+                      isAdmin ? openEquipmentPicker() : router.push('/equipment')
+                    }
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                  >
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
                       <BandInstrumentIcon size={16} color={primitives.cyan300} />
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment checklist</Text>
+                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {eventEquipment.length > 0 ? (
+                      <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '600' }}>
+                        {eventEquipment.filter((e) => e.is_packed).length}/{eventEquipment.length} packed
+                      </Text>
+                    ) : !isAdmin ? (
+                      <Pressable onPress={() => router.push('/equipment')}>
+                        <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
+                          None linked
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                    {isAdmin ? (
+                      <Pressable
+                        onPress={openEquipmentPicker}
+                        style={[
+                          styles.resourceActionPill,
+                          {
+                            backgroundColor: primitives.cyan900,
+                            borderColor: primitives.cyan500,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                          {eventEquipment.length > 0 ? 'Edit' : 'Select gear +'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
-                  <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-                    Manage gear →
-                  </Text>
-                </Pressable>
+                </View>
+
+                {eventEquipment.length > 0 ? (
+                  <View style={{ gap: 6, marginTop: 2 }}>
+                    {eventEquipment.map((eqRow) => (
+                      <Pressable
+                        key={eqRow.id}
+                        onPress={() =>
+                          togglePackedMutation.mutate({
+                            eqRowId: eqRow.id,
+                            isPacked: !eqRow.is_packed,
+                          })
+                        }
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          paddingHorizontal: 10,
+                          paddingVertical: 8,
+                          borderRadius: radii.md,
+                          backgroundColor: colors.bgElevated,
+                          borderWidth: 1,
+                          borderColor: eqRow.is_packed
+                            ? 'rgba(44, 229, 155, 0.45)'
+                            : colors.borderSubtle,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 }}>
+                          <View
+                            style={{
+                              width: 18,
+                              height: 18,
+                              borderRadius: 5,
+                              borderWidth: 1.5,
+                              borderColor: eqRow.is_packed
+                                ? primitives.emerald400
+                                : colors.borderStrong,
+                              backgroundColor: eqRow.is_packed
+                                ? primitives.emerald500
+                                : 'transparent',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            {eqRow.is_packed ? (
+                              <Check size={12} color={primitives.neutral950} strokeWidth={3} />
+                            ) : null}
+                          </View>
+                          <Text
+                            style={{
+                              color: eqRow.is_packed ? colors.textMuted : colors.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: '700',
+                              textDecorationLine: eqRow.is_packed ? 'line-through' : 'none',
+                              flex: 1,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {eqRow.equipment_name_snapshot}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            color: eqRow.is_packed ? primitives.emerald400 : colors.textMuted,
+                            fontSize: 11,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {eqRow.is_packed ? 'Packed' : 'Tap to pack'}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
 
                 <View style={styles.kvRow}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -796,6 +1112,307 @@ export default function EventDetailScreen() {
             </>
           )}
       </KeyboardAwareScrollView>
+
+      {/* Admin Modal: Link / Change Setlist */}
+      <Modal
+        visible={setlistModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSetlistModalOpen(false)}
+      >
+        <ModalBackdrop align="center" onPress={() => setSetlistModalOpen(false)}>
+          <View
+            style={[
+              styles.pickerModal,
+              {
+                backgroundColor: modalSurfaceColors.background,
+                borderColor: modalSurfaceColors.border,
+              },
+            ]}
+          >
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>Link Setlist</Text>
+              <Pressable onPress={() => setSetlistModalOpen(false)} hitSlop={10}>
+                <X size={20} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+
+            {setlistError ? (
+              <View style={styles.pickerErrorBox}>
+                <Text style={{ color: primitives.coral400, fontSize: 12.5, fontWeight: '700' }}>
+                  {setlistError}
+                </Text>
+              </View>
+            ) : null}
+
+            <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 8 }}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setDraftSetlistId(null)}
+                style={[
+                  styles.pickerOption,
+                  {
+                    backgroundColor:
+                      draftSetlistId === null ? primitives.cyan900 : modalSurfaceColors.inputBg,
+                    borderColor:
+                      draftSetlistId === null ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
+                  },
+                ]}
+              >
+                <Text style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}>
+                  None (no setlist linked)
+                </Text>
+                {draftSetlistId === null ? <Check size={16} color={primitives.cyan400} /> : null}
+              </TouchableOpacity>
+
+              {bandSetlists.length === 0 ? (
+                <Text style={{ color: primitives.neutral400, fontSize: 13, paddingVertical: 8 }}>
+                  No setlists created for this band yet. Create one under More → Setlists.
+                </Text>
+              ) : (
+                bandSetlists.map((s) => {
+                  const active = draftSetlistId === s.id;
+                  return (
+                    <TouchableOpacity
+                      key={s.id}
+                      activeOpacity={0.85}
+                      onPress={() => setDraftSetlistId(s.id)}
+                      style={[
+                        styles.pickerOption,
+                        {
+                          backgroundColor: active ? '#2E1C4F' : modalSurfaceColors.inputBg,
+                          borderColor: active
+                            ? primitives.violet400
+                            : modalSurfaceColors.subtleBorder,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
+                          numberOfLines={1}
+                        >
+                          {s.name}
+                        </Text>
+                        {s.description ? (
+                          <Text
+                            style={{ color: primitives.neutral400, fontSize: 11.5 }}
+                            numberOfLines={1}
+                          >
+                            {s.description}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {active ? <Check size={16} color={primitives.violet300} /> : null}
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            <View style={styles.pickerFooter}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSetlistModalOpen(false)}
+                style={[styles.pickerBtn, styles.pickerBtnCancel]}
+              >
+                <Text style={{ color: primitives.neutral100, fontSize: 14, fontWeight: '700' }}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={linkSetlistMutation.isPending}
+                onPress={() => linkSetlistMutation.mutate(draftSetlistId)}
+                style={[
+                  styles.pickerBtn,
+                  styles.pickerBtnSave,
+                  linkSetlistMutation.isPending && { opacity: 0.6 },
+                ]}
+              >
+                <Text style={{ color: primitives.neutral950, fontSize: 14, fontWeight: '800' }}>
+                  {linkSetlistMutation.isPending ? 'Saving...' : 'Save Setlist'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
+
+      {/* Admin Modal: Link / Edit Equipment Checklist */}
+      <Modal
+        visible={equipmentModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEquipmentModalOpen(false)}
+      >
+        <ModalBackdrop align="center" onPress={() => setEquipmentModalOpen(false)}>
+          <View
+            style={[
+              styles.pickerModal,
+              {
+                backgroundColor: modalSurfaceColors.background,
+                borderColor: modalSurfaceColors.border,
+              },
+            ]}
+          >
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>Link Equipment ({draftEquipmentIds.length})</Text>
+              <Pressable onPress={() => setEquipmentModalOpen(false)} hitSlop={10}>
+                <X size={20} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+
+            {equipmentError ? (
+              <View style={styles.pickerErrorBox}>
+                <Text style={{ color: primitives.coral400, fontSize: 12.5, fontWeight: '700' }}>
+                  {equipmentError}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Quick Gear Group presets */}
+            {equipmentGroups.length > 0 ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                  QUICK SELECT GEAR GROUP
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  {equipmentGroups.map((g) => {
+                    const gIds = g.items.map((it) => it.equipment_id);
+                    const allSelected =
+                      gIds.length > 0 && gIds.every((gid) => draftEquipmentIds.includes(gid));
+                    return (
+                      <TouchableOpacity
+                        key={g.id}
+                        activeOpacity={0.85}
+                        onPress={() => toggleEquipmentGroup(gIds)}
+                        style={{
+                          paddingHorizontal: 11,
+                          paddingVertical: 6,
+                          borderRadius: radii.full,
+                          backgroundColor: allSelected ? primitives.cyan900 : modalSurfaceColors.inputBg,
+                          borderWidth: 1,
+                          borderColor: allSelected ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: allSelected ? primitives.cyan300 : primitives.neutral200,
+                            fontSize: 12,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {g.name} ({g.items.length})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
+
+            <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 8 }}>
+              {bandEquipment.length === 0 ? (
+                <Text style={{ color: primitives.neutral400, fontSize: 13, paddingVertical: 8 }}>
+                  No band or shared equipment found. Add or share gear under More → Equipment first.
+                </Text>
+              ) : (
+                bandEquipment.map((eq) => {
+                  const selected = draftEquipmentIds.includes(eq.equipment_id);
+                  return (
+                    <TouchableOpacity
+                      key={eq.equipment_id}
+                      activeOpacity={0.85}
+                      onPress={() => toggleDraftEquipmentId(eq.equipment_id)}
+                      style={[
+                        styles.pickerOption,
+                        {
+                          backgroundColor: selected ? primitives.cyan900 : modalSurfaceColors.inputBg,
+                          borderColor: selected ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
+                          numberOfLines={1}
+                        >
+                          {eq.name}
+                        </Text>
+                        <Text style={{ color: primitives.neutral400, fontSize: 11.5 }}>
+                          {eq.category} • {eq.ownership_type === 'band' ? 'Band gear' : 'Shared personal'}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
+                          borderWidth: 1.5,
+                          borderColor: selected ? primitives.cyan400 : primitives.neutral600,
+                          backgroundColor: selected ? primitives.cyan400 : 'transparent',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {selected ? (
+                          <Check size={13} color={primitives.neutral950} strokeWidth={3} />
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            <View style={styles.pickerFooter}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setEquipmentModalOpen(false)}
+                style={[styles.pickerBtn, styles.pickerBtnCancel]}
+              >
+                <Text style={{ color: primitives.neutral100, fontSize: 14, fontWeight: '700' }}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={linkEquipmentMutation.isPending}
+                onPress={() => linkEquipmentMutation.mutate(draftEquipmentIds)}
+                style={[
+                  styles.pickerBtn,
+                  styles.pickerBtnSave,
+                  linkEquipmentMutation.isPending && { opacity: 0.6 },
+                ]}
+              >
+                <Text style={{ color: primitives.neutral950, fontSize: 14, fontWeight: '800' }}>
+                  {linkEquipmentMutation.isPending ? 'Saving...' : 'Save Checklist'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
+
+      {/* Admin Modal: Attach / Edit Files */}
+      {eventBandId && isAdmin ? (
+        <FilePickerModal
+          visible={filePickerOpen}
+          files={approvedBandFiles}
+          allBandFiles={bandFiles}
+          selectedFileIds={eventFiles.map((f) => f.id)}
+          canUploadFromPhone={false}
+          onToggleFile={(fileId) => {
+            const current = eventFiles.map((f) => f.id);
+            const next = current.includes(fileId)
+              ? current.filter((x) => x !== fileId)
+              : [...current, fileId];
+            attachFilesMutation.mutate(next);
+          }}
+          onClose={() => setFilePickerOpen(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -904,6 +1521,73 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 3,
+  },
+  resourceActionPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  pickerModal: {
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    padding: 20,
+    gap: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.55,
+    shadowRadius: 28,
+    elevation: 24,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pickerTitle: {
+    color: primitives.white,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  pickerErrorBox: {
+    backgroundColor: primitives.coral900,
+    borderWidth: 1,
+    borderColor: primitives.coral500,
+    borderRadius: radii.md,
+    padding: 10,
+  },
+  pickerOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    borderWidth: 1,
+  },
+  pickerFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  pickerBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerBtnCancel: {
+    backgroundColor: '#3A3454',
+    borderWidth: 1,
+    borderColor: primitives.neutral600,
+  },
+  pickerBtnSave: {
+    backgroundColor: primitives.cyan400,
   },
   memberRow: {
     flexDirection: 'row',
