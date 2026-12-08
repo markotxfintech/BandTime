@@ -594,6 +594,148 @@
           </div>
         </section>
 
+        <!-- SECTION 08.5: MUSICIAN TESTIMONIALS CAROUSEL -->
+        <section id="testimonials" class="section">
+          <div class="container">
+            <div class="testimonials-header">
+              <div>
+                <span class="section-eyebrow">FROM THE STAGE &amp; STUDIO</span>
+                <h2>Trusted by working musicians.</h2>
+                <p>
+                  Hear from touring drummers, bassists, guitarists, and session players keeping
+                  their bands in sync with BandTime.
+                </p>
+              </div>
+              <div class="carousel-controls" aria-label="Testimonials navigation">
+                <button
+                  type="button"
+                  id="testi-prev"
+                  class="carousel-btn"
+                  aria-label="Previous testimonial"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  id="testi-next"
+                  class="carousel-btn"
+                  aria-label="Next testimonial"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+
+            <div id="testimonials-track" class="testimonials-track" role="region" aria-label="Musician testimonials">
+              <!-- 1. Filip Tancic -->
+              <article class="testimonial-card">
+                <div class="testimonial-photo-mask">
+                  <img
+                    src="/assets/testimonials/filip-tancic.jpg"
+                    alt="Filip Tančić playing drums live on stage"
+                    loading="lazy"
+                    style="object-position: 62% 36%;"
+                  />
+                </div>
+                <div class="testimonial-body">
+                  <div>
+                    <div class="testimonial-quote-mark" aria-hidden="true">“</div>
+                    <p class="testimonial-quote">
+                      Finally there’s an app where everything lives in one place—no more digging
+                      through group chats for key info, schedules, riders, and everything else!
+                    </p>
+                  </div>
+                  <div class="testimonial-author">
+                    <span class="testimonial-name">Filip Tančić</span>
+                    <span class="testimonial-role">Serbia • Drummer &amp; Producer</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- 2. Nenad Gajin -->
+              <article class="testimonial-card">
+                <div class="testimonial-photo-mask">
+                  <img
+                    src="/assets/testimonials/nenad-gajin.jpg"
+                    alt="Nenad Gajin portrait"
+                    loading="lazy"
+                    style="object-position: 50% 24%;"
+                  />
+                </div>
+                <div class="testimonial-body">
+                  <div>
+                    <div class="testimonial-quote-mark" aria-hidden="true">“</div>
+                    <p class="testimonial-quote">
+                      As a musician constantly on the road, I finally know where I’m playing, when
+                      I’m traveling, and where I need to show up! Awesome app—I’m thrilled with it!
+                    </p>
+                  </div>
+                  <div class="testimonial-author">
+                    <span class="testimonial-name">Nenad Gajin</span>
+                    <span class="testimonial-role">France • Composer, Guitarist &amp; Session Musician</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- 3. Dejan Antovic -->
+              <article class="testimonial-card">
+                <div class="testimonial-photo-mask">
+                  <img
+                    src="/assets/testimonials/dejan-antovic.jpg"
+                    alt="Dejan Antović playing bass live on stage"
+                    loading="lazy"
+                    style="object-position: 50% 22%;"
+                  />
+                </div>
+                <div class="testimonial-body">
+                  <div>
+                    <div class="testimonial-quote-mark" aria-hidden="true">“</div>
+                    <p class="testimonial-quote">
+                      Between concerts, rehearsals, and studio sessions, BandTime helps me stay in
+                      the groove and keep the right tempo! A monthly subscription costs the same as a
+                      single gas-station cappuccino!
+                    </p>
+                  </div>
+                  <div class="testimonial-author">
+                    <span class="testimonial-name">Dejan Antović</span>
+                    <span class="testimonial-role">Bassist &amp; Session Musician</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- 4. Ana Protulipac -->
+              <article class="testimonial-card">
+                <div class="testimonial-photo-mask">
+                  <img
+                    src="/assets/testimonials/ana-protulipac.jpg"
+                    alt="Ana Protulipac with bass guitar"
+                    loading="lazy"
+                    style="object-position: 55% 16%;"
+                  />
+                </div>
+                <div class="testimonial-body">
+                  <div>
+                    <div class="testimonial-quote-mark" aria-hidden="true">“</div>
+                    <p class="testimonial-quote">
+                      This app helps me so much with organizing a large band. It’s incredible how
+                      much easier it made scheduling rehearsals and running the group—I didn’t even
+                      realize how much time and energy that used to take! Now it’s way easier to
+                      stay focused purely on the music, with no wasted time or friction between
+                      bandmates.
+                    </p>
+                  </div>
+                  <div class="testimonial-author">
+                    <span class="testimonial-name">Ana Protulipac</span>
+                    <span class="testimonial-role">Spain • Bassist &amp; Singer-Songwriter</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <div id="carousel-dots" class="carousel-dots" aria-label="Slide indicators"></div>
+          </div>
+        </section>
+
         <!-- SECTION 09: FINAL CTA BANNER -->
         <section id="download" class="section">
           <div class="container">
@@ -705,6 +847,61 @@
         if (btnAnnual && btnMonthly) {
           btnAnnual.addEventListener('click', function () { setPlan('annual'); });
           btnMonthly.addEventListener('click', function () { setPlan('monthly'); });
+        }
+
+        // Testimonials horizontal carousel controls & dynamic dots
+        var track = document.getElementById('testimonials-track');
+        var prevBtn = document.getElementById('testi-prev');
+        var nextBtn = document.getElementById('testi-next');
+        var dotsWrap = document.getElementById('carousel-dots');
+        if (track && dotsWrap) {
+          var cards = Array.prototype.slice.call(track.querySelectorAll('.testimonial-card'));
+          var dots = cards.map(function (_card, idx) {
+            var d = document.createElement('button');
+            d.type = 'button';
+            d.className = 'carousel-dot' + (idx === 0 ? ' active' : '');
+            d.setAttribute('aria-label', 'Show testimonial ' + (idx + 1));
+            d.addEventListener('click', function () {
+              cards[idx].scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+            });
+            dotsWrap.appendChild(d);
+            return d;
+          });
+
+          function getStep() {
+            if (!cards[0]) return 340;
+            return cards[0].getBoundingClientRect().width + 20;
+          }
+
+          function syncDots() {
+            var step = getStep();
+            var idx = Math.max(0, Math.min(cards.length - 1, Math.round(track.scrollLeft / step)));
+            dots.forEach(function (d, i) {
+              d.classList.toggle('active', i === idx);
+            });
+          }
+
+          track.addEventListener('scroll', syncDots, { passive: true });
+          if (prevBtn) {
+            prevBtn.addEventListener('click', function () {
+              var step = getStep();
+              if (track.scrollLeft <= 10) {
+                track.scrollTo({ left: track.scrollWidth, behavior: 'smooth' });
+              } else {
+                track.scrollBy({ left: -step, behavior: 'smooth' });
+              }
+            });
+          }
+          if (nextBtn) {
+            nextBtn.addEventListener('click', function () {
+              var step = getStep();
+              if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 10) {
+                track.scrollTo({ left: 0, behavior: 'smooth' });
+              } else {
+                track.scrollBy({ left: step, behavior: 'smooth' });
+              }
+            });
+          }
         }
       })();
     </script>
