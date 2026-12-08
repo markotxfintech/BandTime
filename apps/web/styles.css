@@ -782,6 +782,7 @@ section[id] {
 .multiband-banner h2 {
   font-size: clamp(26px, 4vw, 38px);
   font-weight: 800;
+  line-height: 1.14;
   margin-bottom: 14px;
 }
 
@@ -973,6 +974,7 @@ section[id] {
 .final-cta-card h2 {
   font-size: clamp(30px, 4.5vw, 44px);
   font-weight: 800;
+  line-height: 1.12;
 }
 
 .final-cta-card p {
