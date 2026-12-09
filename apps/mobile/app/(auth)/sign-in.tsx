@@ -175,7 +175,7 @@ export default function SignInScreen() {
                   textContentType="emailAddress"
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
-                  placeholder="marko@velvetgroove.band"
+                  placeholder="Your email"
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
@@ -209,7 +209,7 @@ export default function SignInScreen() {
                     textContentType={authMode === 'sign_in' ? 'password' : 'newPassword'}
                     returnKeyType="go"
                     onSubmitEditing={handleSubmit}
-                    placeholder="Enter password"
+                    placeholder="Your password"
                     placeholderTextColor={colors.textMuted}
                     style={[styles.passwordInput, { color: colors.textPrimary }]}
                   />

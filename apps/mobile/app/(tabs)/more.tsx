@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
+  BookOpen,
   ChevronRight,
   CreditCard,
   MapPin,
@@ -190,6 +191,13 @@ export default function MoreScreen() {
             title={en.notifications.title}
             subtitle="Band alerts, invitations & reminders"
             onPress={() => router.push('/notifications')}
+          />
+          <MenuItemRow
+            icon={<BookOpen size={18} color={primitives.cyan300} />}
+            iconBg={primitives.cyan900}
+            title="Quick app guide"
+            subtitle="Re-open the 6-screen BandTime intro tour"
+            onPress={() => router.push('/intro')}
           />
           <MenuItemRow
             icon={<Shield size={18} color={primitives.emerald400} />}

@@ -5,14 +5,16 @@ import * as Linking from 'expo-linking';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { consumeAuthCallbackUrl } from '@/lib/authRedirect';
+import { getIntroHidden } from '@/lib/introStorage';
 import { AppProviders, useBandContext, useTheme } from '@/providers/AppProviders';
 
 function RootNavigator() {
-  const { session, authLoading } = useBandContext();
+  const { session, user, authLoading } = useBandContext();
   const { mode, colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
   const lastHandledUrlRef = useRef<string | null>(null);
+  const introCheckedForUserRef = useRef<string | null>(null);
 
   // Handle email verification / magic-link deep links opening the app
   useEffect(() => {
@@ -62,8 +64,20 @@ function RootNavigator() {
       router.replace('/(tabs)');
     } else if (session && inAuthGroup && segs[1] === 'verify-email') {
       router.replace('/(auth)/profile-setup');
+    } else if (
+      session &&
+      user?.id &&
+      segs[0] === '(tabs)' &&
+      introCheckedForUserRef.current !== user.id
+    ) {
+      introCheckedForUserRef.current = user.id;
+      void getIntroHidden(user.id).then((hidden) => {
+        if (!hidden) {
+          router.push('/intro');
+        }
+      });
     }
-  }, [session, authLoading, segments, router]);
+  }, [session, user?.id, authLoading, segments, router]);
 
   if (authLoading) {
     return (
