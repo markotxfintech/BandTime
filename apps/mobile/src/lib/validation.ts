@@ -90,6 +90,27 @@ export const emailInvitationSchema = z.object({
   expiresInDays: z.number().int().min(1).max(30).default(7),
 });
 
+export const DUPLICATE_NAME_MESSAGE =
+  'This name is already in the list. Please choose another name.';
+
+/**
+ * Case-insensitive, whitespace-normalized duplicate name check for setlists, songs,
+ * equipment items, and gear groups.
+ */
+export function hasDuplicateName(
+  candidate: string,
+  items: ReadonlyArray<{ id?: string; equipment_id?: string; name: string }>,
+  excludeId?: string | null
+): boolean {
+  const normalized = candidate.trim().toLowerCase();
+  if (!normalized) return false;
+  return items.some((item) => {
+    const itemId = item.id ?? item.equipment_id ?? null;
+    if (excludeId && itemId === excludeId) return false;
+    return item.name.trim().toLowerCase() === normalized;
+  });
+}
+
 export const linkInvitationSchema = z.object({
   maxUses: z.number().int().min(1).max(100).nullable().default(null),
   expiresInDays: z.number().int().min(1).max(30).default(7),

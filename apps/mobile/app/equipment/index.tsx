@@ -20,7 +20,9 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Check, Layers, Plus, X } from 'lucide-react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { Camera, Check, Layers, Plus, Share2, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { SwipeSongCard } from '@/components/SwipeSongCard';
@@ -40,7 +42,13 @@ import {
   type EquipmentGroupWithItems,
 } from '@/api/phase4';
 import { formatWeight } from '@/lib/repertoire';
+import {
+  buildEquipmentGroupPdfHtml,
+  buildSingleEquipmentPdfHtml,
+  type ExportableEquipmentItem,
+} from '@/lib/equipmentExport';
 import { formatShortDate } from '@/lib/scheduling';
+import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { en } from '@/i18n/en';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
@@ -122,6 +130,7 @@ export default function EquipmentScreen() {
   const [selectedGearId, setSelectedGearId] = useState<string | null>(null);
   const [selectedBandGearItem, setSelectedBandGearItem] = useState<BandEquipmentItem | null>(null);
   const [editingGearId, setEditingGearId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Equipment Group (Rig Combo) form state
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -364,6 +373,9 @@ export default function EquipmentScreen() {
     mutationFn: async () => {
       if (!userId) throw new Error('Sign in required');
       if (!groupName.trim()) throw new Error('Enter a name for this gear group');
+      if (hasDuplicateName(groupName, equipmentGroups, editingGroupId)) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       if (groupSelectedIds.length === 0) throw new Error('Select at least one gear item');
       await saveEquipmentGroup({
         groupId: editingGroupId,
@@ -507,10 +519,74 @@ export default function EquipmentScreen() {
     setMode('add_step1');
   };
 
+  const handleExportPdfHtml = async (html: string, title: string) => {
+    setExportingPdf(true);
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: `Export ${title}`,
+          UTI: 'com.adobe.pdf',
+        });
+      } else {
+        Alert.alert('PDF created', `Saved to ${uri}`);
+      }
+    } catch (err) {
+      Alert.alert('Export failed', err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleExportSingleEquipment = (item: ExportableEquipmentItem) => {
+    const html = buildSingleEquipmentPdfHtml(item);
+    void handleExportPdfHtml(html, item.name);
+  };
+
+  const handleExportGroup = (grp: EquipmentGroupWithItems) => {
+    const items: ExportableEquipmentItem[] = grp.items
+      .map((entry) => entry.equipment)
+      .filter((eq): eq is NonNullable<typeof eq> => Boolean(eq))
+      .map((eq) => {
+        const pd = getPrivateDetails(eq);
+        return {
+          name: eq.name,
+          category: eq.category,
+          color: eq.color,
+          quantity: eq.quantity,
+          condition: eq.condition,
+          weightKg: eq.weight_kg,
+          serialNumber: pd.serial_number ?? null,
+          estimatedValue: pd.estimated_value != null ? Number(pd.estimated_value) : null,
+          currency: pd.currency ?? 'EUR',
+          notes: eq.notes,
+        };
+      });
+    const html = buildEquipmentGroupPdfHtml(
+      {
+        name: grp.name,
+        bandName: grp.band?.name ?? null,
+        eventTitle: grp.event?.title ?? null,
+        notes: grp.notes,
+      },
+      items
+    );
+    void handleExportPdfHtml(html, grp.name);
+  };
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!userId) throw new Error('Sign in required');
       if (!name.trim()) throw new Error('Equipment name is required');
+      const duplicatePool =
+        ownershipTab === 'band'
+          ? bandGear.map((g) => ({ id: g.equipment_id, name: g.name }))
+          : personalGear.map((g) => ({ id: g.id, name: g.name }));
+      if (hasDuplicateName(name, duplicatePool, editingGearId)) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       const parsedWeight = parseFlexibleNumber(weightKg);
       const parsedVal = parseFlexibleNumber(estimatedValue);
       const parsedQty = serialNumber.trim() ? 1 : Math.max(1, parseInt(quantity, 10) || 1);
@@ -906,6 +982,14 @@ export default function EquipmentScreen() {
             onPress={() => {
               if (!name.trim()) {
                 Alert.alert('Equipment name required', 'Enter a name before continuing.');
+                return;
+              }
+              const duplicatePool =
+                ownershipTab === 'band'
+                  ? bandGear.map((g) => ({ id: g.equipment_id, name: g.name }))
+                  : personalGear.map((g) => ({ id: g.id, name: g.name }));
+              if (hasDuplicateName(name, duplicatePool, editingGearId)) {
+                Alert.alert('Duplicate name', DUPLICATE_NAME_MESSAGE);
                 return;
               }
               setMode('add_step2');
@@ -1567,24 +1651,71 @@ export default function EquipmentScreen() {
               <Text style={[styles.detailTitle, { color: colors.textPrimary, flex: 1 }]}>
                 {detailName}
               </Text>
-              {canEditThisDetail ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
-                  onPress={() => {
-                    if (selectedPersonalItem) openEditPersonal(selectedPersonalItem);
-                    else if (selectedBandGearItem) openEditBandItem(selectedBandGearItem);
-                  }}
+                  disabled={exportingPdf}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  onPress={() =>
+                    handleExportSingleEquipment({
+                      name: detailName,
+                      category: detailCategory,
+                      ownershipLabel: isPersonalOwner
+                        ? 'Personal gear'
+                        : selectedBandGearItem?.ownership_type === 'band'
+                        ? 'Band gear'
+                        : selectedBandGearItem?.owner_display_name ?? 'Member gear',
+                      color: detailColor,
+                      quantity: selectedPersonalItem
+                        ? selectedPersonalItem.quantity
+                        : selectedBandGearItem?.quantity ?? 1,
+                      condition: selectedPersonalItem
+                        ? selectedPersonalItem.condition
+                        : selectedBandGearItem?.condition ?? null,
+                      weightKg: detailWeight,
+                      serialNumber: priv.serial_number ?? null,
+                      estimatedValue:
+                        priv.estimated_value != null ? Number(priv.estimated_value) : null,
+                      currency: priv.currency ?? 'EUR',
+                      notes: detailNotes,
+                    })
+                  }
                   style={[
                     styles.editPill,
-                    { backgroundColor: colors.bgElevated, borderColor: primitives.cyan500 },
+                    {
+                      backgroundColor: 'rgba(23, 59, 70, 0.85)',
+                      borderColor: primitives.cyan500,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      opacity: exportingPdf ? 0.6 : 1,
+                    },
                   ]}
                 >
-                  <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-                    Edit
+                  <Share2 size={13} color={primitives.cyan300} />
+                  <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
+                    {exportingPdf ? '...' : 'Export'}
                   </Text>
                 </TouchableOpacity>
-              ) : null}
+                {canEditThisDetail ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+                    onPress={() => {
+                      if (selectedPersonalItem) openEditPersonal(selectedPersonalItem);
+                      else if (selectedBandGearItem) openEditBandItem(selectedBandGearItem);
+                    }}
+                    style={[
+                      styles.editPill,
+                      { backgroundColor: colors.bgElevated, borderColor: primitives.cyan500 },
+                    ]}
+                  >
+                    <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
+                      Edit
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
 
             {/* Photo preview strip matching Figma 07.3 */}
@@ -1997,9 +2128,36 @@ export default function EquipmentScreen() {
                       ) : null}
                     </View>
 
-                    <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }}>
-                      {grp.name}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                      <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800', flex: 1 }}>
+                        {grp.name}
+                      </Text>
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        disabled={exportingPdf}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          handleExportGroup(grp);
+                        }}
+                        style={[
+                          styles.editPill,
+                          {
+                            backgroundColor: 'rgba(23, 59, 70, 0.85)',
+                            borderColor: primitives.cyan500,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                            opacity: exportingPdf ? 0.6 : 1,
+                          },
+                        ]}
+                      >
+                        <Share2 size={12} color={primitives.cyan300} />
+                        <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '700' }}>
+                          {exportingPdf ? '...' : 'Export PDF'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
 
                     <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
                       {validItems.length} item{validItems.length === 1 ? '' : 's'} •{' '}

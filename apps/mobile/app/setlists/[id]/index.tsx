@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   LayoutAnimation,
   Linking,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   UIManager,
   Vibration,
@@ -19,26 +22,32 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { Equal } from 'lucide-react-native';
+import { Equal, Pencil, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { EditSongModal } from '@/components/EditSongModal';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { SwipeRightDeleteRow, type RowDragController } from '@/components/SwipeRightDeleteRow';
 import {
   addBreakToSetlist,
   deleteSetlistItem,
   duplicateSetlist,
+  fetchBandSetlists,
+  fetchBandSongs,
   fetchSetlistDetail,
   reorderSetlistItems,
+  updateBandSetlist,
 } from '@/api/phase4';
 import {
   buildSetlistPdfHtml,
   formatDurationSeconds,
   summarizeSetlistDuration,
 } from '@/lib/repertoire';
+import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
-import type { SetlistItemWithSong, Song, SongReferenceLink } from '@/types/database';
+import type { SetlistItemWithSong, SetlistType, Song, SongReferenceLink } from '@/types/database';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -71,6 +80,11 @@ export default function SetlistDetailScreen() {
 
   const [exporting, setExporting] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [showEditSetlist, setShowEditSetlist] = useState(false);
+  const [editSetlistName, setEditSetlistName] = useState('');
+  const [editSetlistType, setEditSetlistType] = useState<SetlistType>('concert');
+  const [editSetlistDesc, setEditSetlistDesc] = useState('');
+  const [editSetlistError, setEditSetlistError] = useState<string | null>(null);
   const [localItems, setLocalItems] = useState<SetlistItemWithSong[]>([]);
   const [elevatedMedleyGroupId, setElevatedMedleyGroupId] = useState<string | null>(null);
   const localItemsRef = useRef<SetlistItemWithSong[]>([]);
@@ -98,6 +112,53 @@ export default function SetlistDetailScreen() {
   const bandId = data?.setlist.band_id ?? null;
   const bandMembership = bands.find((b) => b.band_id === bandId) ?? null;
   const isAdmin = bandMembership?.role === 'owner' || bandMembership?.role === 'admin';
+
+  const { data: bandSetlists = [] } = useQuery({
+    queryKey: userId && bandId ? queryKeys.bandSetlists(userId, bandId) : ['anon', 'setlists'],
+    queryFn: () => fetchBandSetlists(bandId!),
+    enabled: Boolean(userId && bandId),
+  });
+
+  const { data: bandSongs = [] } = useQuery({
+    queryKey: userId && bandId ? queryKeys.bandSongs(userId, bandId) : ['anon', 'songs'],
+    queryFn: () => fetchBandSongs(bandId!),
+    enabled: Boolean(userId && bandId),
+  });
+
+  const openEditSetlistModal = () => {
+    if (!data?.setlist) return;
+    setEditSetlistName(data.setlist.name);
+    setEditSetlistType(data.setlist.setlist_type ?? 'concert');
+    setEditSetlistDesc(data.setlist.description ?? '');
+    setEditSetlistError(null);
+    setShowEditSetlist(true);
+  };
+
+  const updateSetlistMutation = useMutation({
+    mutationFn: async () => {
+      if (!data?.setlist || !userId) throw new Error('Setlist not loaded');
+      if (!editSetlistName.trim()) throw new Error('Setlist name is required');
+      if (hasDuplicateName(editSetlistName, bandSetlists, data.setlist.id)) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
+      return updateBandSetlist({
+        setlistId: data.setlist.id,
+        updatedBy: userId,
+        name: editSetlistName,
+        setlistType: editSetlistType,
+        description: editSetlistDesc,
+      });
+    },
+    onSuccess: () => {
+      setEditSetlistError(null);
+      setShowEditSetlist(false);
+      refetch();
+      if (userId && bandId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.bandSetlists(userId, bandId) });
+      }
+    },
+    onError: (err: Error) => setEditSetlistError(err.message),
+  });
 
   const reorderMutation = useMutation({
     mutationFn: (orderedIds: string[]) => reorderSetlistItems(id!, orderedIds),
@@ -435,6 +496,17 @@ export default function SetlistDetailScreen() {
         >
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
+
+        {isAdmin && data?.setlist ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={openEditSetlistModal}
+            style={styles.editHeaderBtn}
+          >
+            <Pencil size={13} color={primitives.violet300} />
+            <Text style={styles.editHeaderBtnText}>Edit setlist</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* RNGH ScrollView — never toggle scrollEnabled mid-gesture; active UILongPressGestureRecognizer natively locks scroll */}
@@ -454,7 +526,15 @@ export default function SetlistDetailScreen() {
           <>
             {/* Title & Known Runtime */}
             <View style={styles.titleBlock}>
-              <Text style={styles.title}>{data.setlist.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Text style={styles.title}>{data.setlist.name}</Text>
+                <View style={styles.typeBadge}>
+                  <Text style={styles.typeBadgeText}>
+                    {(data.setlist.setlist_type ?? 'concert').charAt(0).toUpperCase() +
+                      (data.setlist.setlist_type ?? 'concert').slice(1)}
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.metaLine}>
                 {summary.formattedTotal} known • {songCount} song{songCount === 1 ? '' : 's'}
                 {bandMembership ? ` • ${bandMembership.band.name}` : ''}
@@ -606,6 +686,7 @@ export default function SetlistDetailScreen() {
 
       <EditSongModal
         song={editingSong}
+        existingSongs={bandSongs}
         onClose={() => setEditingSong(null)}
         onSaved={() => {
           refetch();
@@ -614,6 +695,167 @@ export default function SetlistDetailScreen() {
           }
         }}
       />
+
+      {/* Edit Setlist Name & Type Modal */}
+      <Modal
+        visible={showEditSetlist}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowEditSetlist(false)}
+      >
+        <ModalBackdrop align="bottom" onPress={() => setShowEditSetlist(false)}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ width: '100%' }}
+          >
+            <View
+              style={[
+                styles.editSheet,
+                {
+                  backgroundColor: modalSurfaceColors.background,
+                  borderColor: modalSurfaceColors.border,
+                },
+              ]}
+            >
+              <View style={styles.editSheetHeader}>
+                <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>
+                  Edit setlist
+                </Text>
+                <Pressable onPress={() => setShowEditSetlist(false)} hitSlop={10}>
+                  <X size={20} color={colors.textMuted} />
+                </Pressable>
+              </View>
+
+              <KeyboardAwareScrollView contentContainerStyle={{ gap: 12 }}>
+                {editSetlistError ? (
+                  <View style={styles.errorBanner}>
+                    <Text style={{ color: primitives.coral400, fontSize: 13, fontWeight: '600' }}>
+                      {editSetlistError}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={{ gap: 5 }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                    Setlist name*
+                  </Text>
+                  <TextInput
+                    value={editSetlistName}
+                    onChangeText={(t) => {
+                      setEditSetlistName(t);
+                      if (editSetlistError) setEditSetlistError(null);
+                    }}
+                    placeholder="e.g. Summer Festival Main Set"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.modalInput,
+                      {
+                        backgroundColor: colors.bgElevated,
+                        borderColor: colors.borderDefault,
+                        color: colors.textPrimary,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                    Setlist type
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {(['concert', 'rehearsal', 'other'] as SetlistType[]).map((t) => {
+                      const active = editSetlistType === t;
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => setEditSetlistType(t)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 10,
+                            borderRadius: radii.md,
+                            borderWidth: 1,
+                            borderColor: active ? primitives.violet400 : colors.borderDefault,
+                            backgroundColor: active
+                              ? 'rgba(139, 92, 246, 0.22)'
+                              : colors.bgElevated,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: active ? primitives.violet300 : colors.textSecondary,
+                              fontWeight: '700',
+                              fontSize: 13,
+                              textTransform: 'capitalize',
+                            }}
+                          >
+                            {t}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={{ gap: 5 }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                    Description (optional)
+                  </Text>
+                  <TextInput
+                    value={editSetlistDesc}
+                    onChangeText={setEditSetlistDesc}
+                    placeholder="Notes about this setlist..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.modalInput,
+                      {
+                        backgroundColor: colors.bgElevated,
+                        borderColor: colors.borderDefault,
+                        color: colors.textPrimary,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                  <Pressable
+                    onPress={() => setShowEditSetlist(false)}
+                    style={[
+                      styles.modalBtn,
+                      {
+                        flex: 1,
+                        backgroundColor: colors.bgElevated,
+                        borderWidth: 1,
+                        borderColor: colors.borderDefault,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: colors.textSecondary, fontWeight: '700', fontSize: 14 }}>
+                      Cancel
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => updateSetlistMutation.mutate()}
+                    disabled={updateSetlistMutation.isPending}
+                    style={[
+                      styles.modalBtn,
+                      {
+                        flex: 1.4,
+                        backgroundColor: primitives.violet500,
+                        opacity: updateSetlistMutation.isPending ? 0.6 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: primitives.white, fontWeight: '800', fontSize: 14 }}>
+                      {updateSetlistMutation.isPending ? 'Saving...' : 'Save changes'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </KeyboardAwareScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </ModalBackdrop>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -645,6 +887,71 @@ const styles = StyleSheet.create({
     color: primitives.cyan500,
     fontSize: 14,
     fontWeight: '600',
+  },
+  editHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(139, 92, 246, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.4)',
+  },
+  editHeaderBtnText: {
+    color: primitives.violet300,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  typeBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(139, 92, 246, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.45)',
+  },
+  typeBadgeText: {
+    color: primitives.violet300,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  editSheet: {
+    width: '100%',
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    padding: spacing.lg,
+    paddingBottom: 32,
+    gap: 14,
+  },
+  editSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  errorBanner: {
+    backgroundColor: 'rgba(255, 86, 86, 0.14)',
+    borderColor: primitives.coral500,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 15,
+  },
+  modalBtn: {
+    minHeight: 46,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topActions: {
     flexDirection: 'row',

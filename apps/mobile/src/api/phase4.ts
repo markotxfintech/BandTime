@@ -213,6 +213,10 @@ export interface EquipmentGroupItemSummary {
     id: string;
     name: string;
     category: EquipmentCategory;
+    ownership_type: 'personal' | 'band';
+    color: string | null;
+    condition: EquipmentCondition | null;
+    notes: string | null;
     quantity: number;
     weight_kg: number | null;
     owner_user_id: string | null;
@@ -250,6 +254,10 @@ export async function fetchEquipmentGroups(): Promise<EquipmentGroupWithItems[]>
           id,
           name,
           category,
+          ownership_type,
+          color,
+          condition,
+          notes,
           quantity,
           weight_kg,
           owner_user_id,
@@ -545,8 +553,33 @@ export async function fetchEventEquipment(eventId: string): Promise<EventEquipme
 export async function setEventLinkedEquipment(params: {
   bandId: string;
   eventId: string;
-  items: Array<{ id: string; name: string; category: EquipmentCategory }>;
+  userId?: string;
+  items: Array<{
+    id: string;
+    name: string;
+    category: EquipmentCategory;
+    needsBandShare?: boolean;
+  }>;
 }): Promise<void> {
+  // Auto-share any of the current user's personal items with this band so trg_validate_event_equipment passes
+  if (params.userId) {
+    const toShare = params.items.filter((it) => it.needsBandShare);
+    for (const item of toShare) {
+      const { error: shareErr } = await supabase.from('equipment_band_access').insert({
+        equipment_id: item.id,
+        band_id: params.bandId,
+        granted_by: params.userId,
+        share_serial_number: false,
+        share_financials: false,
+        share_invoices: false,
+      });
+      // Ignore unique violation (already actively shared with this band)
+      if (shareErr && shareErr.code !== '23505') {
+        throw shareErr;
+      }
+    }
+  }
+
   const existing = await fetchEventEquipment(params.eventId);
   const existingByEqId = new Map(
     existing
@@ -639,6 +672,28 @@ export async function createBandSetlist(params: {
       description: params.description?.trim() || null,
       setlist_type: params.setlistType ?? 'concert',
     })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Setlist;
+}
+
+export async function updateBandSetlist(params: {
+  setlistId: string;
+  updatedBy: string;
+  name: string;
+  setlistType: SetlistType;
+  description?: string;
+}): Promise<Setlist> {
+  const { data, error } = await supabase
+    .from('setlists')
+    .update({
+      name: params.name.trim(),
+      setlist_type: params.setlistType,
+      description: params.description !== undefined ? params.description.trim() || null : undefined,
+      updated_by: params.updatedBy,
+    })
+    .eq('id', params.setlistId)
     .select('*')
     .single();
   if (error) throw error;

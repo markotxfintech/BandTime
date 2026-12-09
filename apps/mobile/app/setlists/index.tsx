@@ -38,6 +38,7 @@ import {
   updateBandSong,
 } from '@/api/phase4';
 import { formatDurationSeconds } from '@/lib/repertoire';
+import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
@@ -179,6 +180,9 @@ export default function SetlistsIndexScreen() {
   const createSetlistMutation = useMutation({
     mutationFn: () => {
       if (!setlistName.trim()) throw new Error('Setlist name is required');
+      if (hasDuplicateName(setlistName, setlists)) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       return createBandSetlist({
         bandId: activeBandId!,
         createdBy: userId!,
@@ -235,6 +239,14 @@ export default function SetlistsIndexScreen() {
   const createSongMutation = useMutation({
     mutationFn: async () => {
       if (!songTitle.trim()) throw new Error('Song name is required');
+      if (
+        hasDuplicateName(
+          songTitle,
+          songs.map((s) => ({ id: s.id, name: s.title }))
+        )
+      ) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       const mins = songDurationMin.trim() ? Number(songDurationMin) : null;
       const durationSeconds = mins && Number.isFinite(mins) && mins > 0 ? Math.round(mins * 60) : null;
       const links: SongReferenceLink[] = [];
@@ -311,6 +323,15 @@ export default function SetlistsIndexScreen() {
     mutationFn: async () => {
       if (!editingSong) throw new Error('No song selected');
       if (!editTitle.trim()) throw new Error('Song name is required');
+      if (
+        hasDuplicateName(
+          editTitle,
+          songs.map((s) => ({ id: s.id, name: s.title })),
+          editingSong.id
+        )
+      ) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       const links: SongReferenceLink[] = [];
       if (editLinkUrl.trim()) {
         const lower = editLinkUrl.toLowerCase();

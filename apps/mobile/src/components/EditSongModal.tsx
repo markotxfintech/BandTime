@@ -16,6 +16,7 @@ import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { updateBandSong } from '@/api/phase4';
 import { useTheme } from '@/providers/AppProviders';
+import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { primitives, radii } from '@/theme/tokens';
 import type { Song, SongReferenceLink } from '@/types/database';
 
@@ -37,6 +38,7 @@ function parseDurationInput(raw: string): number | null {
 
 interface EditSongModalProps {
   song: Song | null;
+  existingSongs?: Array<{ id: string; title: string }>;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -44,7 +46,7 @@ interface EditSongModalProps {
 /**
  * Shared Edit Song Modal used in both Song Library and Setlist Builder.
  */
-export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
+export function EditSongModal({ song, existingSongs, onClose, onSaved }: EditSongModalProps) {
   const { colors } = useTheme();
 
   const [title, setTitle] = useState('');
@@ -53,6 +55,7 @@ export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
   const [version, setVersion] = useState('');
   const [duration, setDuration] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (song) {
@@ -68,6 +71,7 @@ export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
         setDuration('');
       }
       setLinkUrl(song.reference_links?.[0]?.url ?? '');
+      setFormError(null);
     }
   }, [song]);
 
@@ -75,6 +79,16 @@ export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
     mutationFn: async () => {
       if (!song) throw new Error('No song selected');
       if (!title.trim()) throw new Error('Song name is required');
+      if (
+        existingSongs &&
+        hasDuplicateName(
+          title,
+          existingSongs.map((s) => ({ id: s.id, name: s.title })),
+          song.id
+        )
+      ) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
+      }
       const links: SongReferenceLink[] = [];
       if (linkUrl.trim()) {
         const lower = linkUrl.toLowerCase();
@@ -97,10 +111,11 @@ export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
       });
     },
     onSuccess: () => {
+      setFormError(null);
       onSaved();
       onClose();
     },
-    onError: (err: Error) => Alert.alert('Could not update song', err.message),
+    onError: (err: Error) => setFormError(err.message),
   });
 
   return (
@@ -134,6 +149,22 @@ export function EditSongModal({ song, onClose, onSaved }: EditSongModalProps) {
           </View>
 
           <KeyboardAwareScrollView contentContainerStyle={{ gap: 12 }}>
+            {formError ? (
+              <View
+                style={{
+                  backgroundColor: 'rgba(255, 86, 86, 0.14)',
+                  borderColor: primitives.coral500,
+                  borderWidth: 1,
+                  borderRadius: radii.md,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ color: primitives.coral400, fontSize: 13, fontWeight: '600' }}>
+                  {formError}
+                </Text>
+              </View>
+            ) : null}
             <View style={{ gap: 5 }}>
               <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
                 Song name*

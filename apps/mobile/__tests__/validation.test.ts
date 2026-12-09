@@ -3,6 +3,7 @@ import {
   PRESET_INSTRUMENTS,
   createBandSchema,
   emailInvitationSchema,
+  hasDuplicateName,
   normalizeInstrumentEntries,
   profileSchema,
 } from '@/lib/validation';
@@ -77,5 +78,17 @@ describe('BandTime Phase 1 validation, instrument picker & design token invarian
     expect(radii.xl).toBe(24);
     expect(en.brand.heroSubheadline).toBe('Plan less. Play more.');
     expect(en.brand.pollSubheadline).toBe('Less talk. More tones.');
+  });
+
+  it('detects duplicate names case-insensitively and ignores the item being edited', () => {
+    const items = [
+      { id: '1', name: 'Summer Festival Set' },
+      { id: '2', name: 'Fender Jazz Bass' },
+    ];
+    expect(hasDuplicateName('  summer festival set  ', items)).toBe(true);
+    expect(hasDuplicateName('Summer Festival Set', items, '1')).toBe(false);
+    expect(hasDuplicateName('Fender Jazz Bass', items, '1')).toBe(true);
+    expect(hasDuplicateName('Club Encore Set', items)).toBe(false);
+    expect(hasDuplicateName('   ', items)).toBe(false);
   });
 });

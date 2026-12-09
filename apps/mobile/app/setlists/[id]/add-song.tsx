@@ -22,6 +22,7 @@ import {
   fetchSetlistDetail,
 } from '@/api/phase4';
 import { formatDurationSeconds } from '@/lib/repertoire';
+import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { SetlistSection, Song, SongReferenceLink } from '@/types/database';
@@ -160,6 +161,15 @@ export default function AddSongToSetlistScreen() {
           durationSeconds,
         });
         return;
+      }
+
+      if (
+        hasDuplicateName(
+          title,
+          librarySongs.map((s) => ({ id: s.id, name: s.title }))
+        )
+      ) {
+        throw new Error(DUPLICATE_NAME_MESSAGE);
       }
 
       const links: SongReferenceLink[] = linkUrl.trim()

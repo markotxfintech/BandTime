@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -38,6 +38,7 @@ import {
   fetchEquipmentGroups,
   fetchEventEquipment,
   fetchEventSetlists,
+  fetchMyPersonalEquipment,
   setEventLinkedEquipment,
   setEventLinkedSetlist,
   toggleEventEquipmentPacked,
@@ -55,7 +56,7 @@ import { supportsEventItinerary } from '@/lib/itinerary';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
-import type { RsvpStatus } from '@/types/database';
+import type { EquipmentCategory, RsvpStatus } from '@/types/database';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -122,11 +123,81 @@ export default function EventDetailScreen() {
     enabled: Boolean(isAdmin && eventBandId),
   });
 
+  const { data: myPersonalEquipment = [] } = useQuery({
+    queryKey: userId ? queryKeys.personalEquipment(userId) : ['anon', 'personal-equipment'],
+    queryFn: () => fetchMyPersonalEquipment(userId!),
+    enabled: Boolean(isAdmin && userId),
+  });
+
   const { data: equipmentGroups = [] } = useQuery({
     queryKey: ['equipment-groups-picker', userId],
     queryFn: fetchEquipmentGroups,
     enabled: Boolean(isAdmin && userId),
   });
+
+  // Unified equipment pool (band/shared gear + current user's personal gear) so both grouped & independent items save cleanly
+  const selectableEquipment = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        category: EquipmentCategory;
+        sourceLabel: string;
+        needsBandShare: boolean;
+      }
+    >();
+    for (const eq of bandEquipment) {
+      map.set(eq.equipment_id, {
+        id: eq.equipment_id,
+        name: eq.name,
+        category: eq.category,
+        sourceLabel: eq.ownership_type === 'band' ? 'Band gear' : 'Shared personal',
+        needsBandShare: false,
+      });
+    }
+    for (const eq of myPersonalEquipment) {
+      if (!map.has(eq.id)) {
+        map.set(eq.id, {
+          id: eq.id,
+          name: eq.name,
+          category: eq.category as EquipmentCategory,
+          sourceLabel: 'Personal gear',
+          needsBandShare: true,
+        });
+      }
+    }
+    for (const grp of equipmentGroups) {
+      for (const entry of grp.items) {
+        const eq = entry.equipment;
+        if (eq && !map.has(eq.id)) {
+          map.set(eq.id, {
+            id: eq.id,
+            name: eq.name,
+            category: eq.category as EquipmentCategory,
+            sourceLabel: eq.ownership_type === 'band' ? 'Band gear' : 'Personal gear',
+            needsBandShare: eq.ownership_type === 'personal',
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [bandEquipment, myPersonalEquipment, equipmentGroups]);
+
+  const groupedEquipmentIdSet = useMemo(() => {
+    const ids = new Set<string>();
+    for (const grp of equipmentGroups) {
+      for (const entry of grp.items) {
+        ids.add(entry.equipment_id);
+      }
+    }
+    return ids;
+  }, [equipmentGroups]);
+
+  const independentEquipment = useMemo(
+    () => selectableEquipment.filter((eq) => !groupedEquipmentIdSet.has(eq.id)),
+    [selectableEquipment, groupedEquipmentIdSet]
+  );
 
   const { data: bandFiles = [] } = useQuery({
     queryKey:
@@ -217,12 +288,20 @@ export default function EventDetailScreen() {
   const linkEquipmentMutation = useMutation({
     mutationFn: async (selectedIds: string[]) => {
       if (!eventBandId || !id) throw new Error('Event context not ready.');
-      const chosen = bandEquipment
-        .filter((eq) => selectedIds.includes(eq.equipment_id))
-        .map((eq) => ({ id: eq.equipment_id, name: eq.name, category: eq.category }));
+      const poolById = new Map(selectableEquipment.map((eq) => [eq.id, eq]));
+      const chosen = selectedIds
+        .map((eqId) => poolById.get(eqId))
+        .filter((eq): eq is NonNullable<typeof eq> => Boolean(eq))
+        .map((eq) => ({
+          id: eq.id,
+          name: eq.name,
+          category: eq.category,
+          needsBandShare: eq.needsBandShare,
+        }));
       await setEventLinkedEquipment({
         bandId: eventBandId,
         eventId: id,
+        userId: userId ?? undefined,
         items: chosen,
       });
     },
@@ -230,6 +309,12 @@ export default function EventDetailScreen() {
       setEquipmentError(null);
       setEquipmentModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['event-equipment', id] });
+      if (eventBandId) {
+        queryClient.invalidateQueries({ queryKey: ['band-equipment-picker', eventBandId] });
+        if (userId) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.bandEquipment(userId, eventBandId) });
+        }
+      }
     },
     onError: (err: Error) => setEquipmentError(err.message),
   });
@@ -284,7 +369,7 @@ export default function EventDetailScreen() {
 
   const toggleEquipmentGroup = (groupItemIds: string[]) => {
     const validIds = groupItemIds.filter((gid) =>
-      bandEquipment.some((eq) => eq.equipment_id === gid)
+      selectableEquipment.some((eq) => eq.id === gid)
     );
     if (validIds.length === 0) return;
     setDraftEquipmentIds((prev) => {
@@ -1271,99 +1356,155 @@ export default function EventDetailScreen() {
               </View>
             ) : null}
 
-            {/* Quick Gear Group presets */}
-            {equipmentGroups.length > 0 ? (
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                  QUICK SELECT GEAR GROUP
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 12 }}>
+              {/* Section 1: Grouped Equipment (Gear Groups) */}
+              {equipmentGroups.length > 0 ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 }}>
+                    GROUPED EQUIPMENT ({equipmentGroups.length})
+                  </Text>
                   {equipmentGroups.map((g) => {
                     const gIds = g.items.map((it) => it.equipment_id);
-                    const allSelected =
-                      gIds.length > 0 && gIds.every((gid) => draftEquipmentIds.includes(gid));
+                    const selectedInGroup = gIds.filter((gid) => draftEquipmentIds.includes(gid)).length;
+                    const allSelected = gIds.length > 0 && selectedInGroup === gIds.length;
+                    const someSelected = selectedInGroup > 0 && !allSelected;
+                    const itemNames = g.items
+                      .map((it) => it.equipment?.name)
+                      .filter(Boolean)
+                      .join(', ');
+
                     return (
                       <TouchableOpacity
                         key={g.id}
                         activeOpacity={0.85}
                         onPress={() => toggleEquipmentGroup(gIds)}
-                        style={{
-                          paddingHorizontal: 11,
-                          paddingVertical: 6,
-                          borderRadius: radii.full,
-                          backgroundColor: allSelected ? primitives.cyan900 : modalSurfaceColors.inputBg,
-                          borderWidth: 1,
-                          borderColor: allSelected ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
-                        }}
+                        style={[
+                          styles.pickerOption,
+                          {
+                            backgroundColor: allSelected
+                              ? 'rgba(139, 92, 246, 0.22)'
+                              : someSelected
+                              ? 'rgba(139, 92, 246, 0.10)'
+                              : modalSurfaceColors.inputBg,
+                            borderColor:
+                              allSelected || someSelected
+                                ? primitives.violet400
+                                : modalSurfaceColors.subtleBorder,
+                          },
+                        ]}
                       >
-                        <Text
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text
+                            style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
+                            numberOfLines={1}
+                          >
+                            {g.name} ({gIds.length})
+                          </Text>
+                          {itemNames ? (
+                            <Text
+                              style={{ color: primitives.neutral400, fontSize: 11.5 }}
+                              numberOfLines={2}
+                            >
+                              {itemNames}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View
                           style={{
-                            color: allSelected ? primitives.cyan300 : primitives.neutral200,
-                            fontSize: 12,
-                            fontWeight: '700',
+                            width: 20,
+                            height: 20,
+                            borderRadius: 6,
+                            borderWidth: 1.5,
+                            borderColor:
+                              allSelected || someSelected
+                                ? primitives.violet400
+                                : primitives.neutral600,
+                            backgroundColor: allSelected ? primitives.violet400 : 'transparent',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
-                          {g.name} ({g.items.length})
-                        </Text>
+                          {allSelected ? (
+                            <Check size={13} color={primitives.neutral950} strokeWidth={3} />
+                          ) : someSelected ? (
+                            <View
+                              style={{
+                                width: 8,
+                                height: 2,
+                                borderRadius: 1,
+                                backgroundColor: primitives.violet300,
+                              }}
+                            />
+                          ) : null}
+                        </View>
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
-              </View>
-            ) : null}
+                </View>
+              ) : null}
 
-            <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 8 }}>
-              {bandEquipment.length === 0 ? (
-                <Text style={{ color: primitives.neutral400, fontSize: 13, paddingVertical: 8 }}>
-                  No band or shared equipment found. Add or share gear under More → Equipment first.
+              {/* Section 2: Individual Equipment (Independent first, then all other items so any single item is selectable) */}
+              <View style={{ gap: 8 }}>
+                <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 }}>
+                  INDIVIDUAL EQUIPMENT ({selectableEquipment.length})
                 </Text>
-              ) : (
-                bandEquipment.map((eq) => {
-                  const selected = draftEquipmentIds.includes(eq.equipment_id);
-                  return (
-                    <TouchableOpacity
-                      key={eq.equipment_id}
-                      activeOpacity={0.85}
-                      onPress={() => toggleDraftEquipmentId(eq.equipment_id)}
-                      style={[
-                        styles.pickerOption,
-                        {
-                          backgroundColor: selected ? primitives.cyan900 : modalSurfaceColors.inputBg,
-                          borderColor: selected ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
-                        },
-                      ]}
-                    >
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text
-                          style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
-                          numberOfLines={1}
-                        >
-                          {eq.name}
-                        </Text>
-                        <Text style={{ color: primitives.neutral400, fontSize: 11.5 }}>
-                          {eq.category} • {eq.ownership_type === 'band' ? 'Band gear' : 'Shared personal'}
-                        </Text>
-                      </View>
-                      <View
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 6,
-                          borderWidth: 1.5,
-                          borderColor: selected ? primitives.cyan400 : primitives.neutral600,
-                          backgroundColor: selected ? primitives.cyan400 : 'transparent',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
+                {selectableEquipment.length === 0 ? (
+                  <Text style={{ color: primitives.neutral400, fontSize: 13, paddingVertical: 8 }}>
+                    No equipment found yet. Add gear under More → Equipment first.
+                  </Text>
+                ) : (
+                  [
+                    ...independentEquipment,
+                    ...selectableEquipment.filter((eq) => groupedEquipmentIdSet.has(eq.id)),
+                  ].map((eq) => {
+                    const selected = draftEquipmentIds.includes(eq.id);
+                    const isIndependent = !groupedEquipmentIdSet.has(eq.id);
+                    return (
+                      <TouchableOpacity
+                        key={eq.id}
+                        activeOpacity={0.85}
+                        onPress={() => toggleDraftEquipmentId(eq.id)}
+                        style={[
+                          styles.pickerOption,
+                          {
+                            backgroundColor: selected ? primitives.cyan900 : modalSurfaceColors.inputBg,
+                            borderColor: selected ? primitives.cyan400 : modalSurfaceColors.subtleBorder,
+                          },
+                        ]}
                       >
-                        {selected ? (
-                          <Check size={13} color={primitives.neutral950} strokeWidth={3} />
-                        ) : null}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text
+                            style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
+                            numberOfLines={1}
+                          >
+                            {eq.name}
+                          </Text>
+                          <Text style={{ color: primitives.neutral400, fontSize: 11.5 }}>
+                            {eq.category.replace('_', ' ')} • {eq.sourceLabel}
+                            {isIndependent ? ' • Independent' : ' • In group'}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: 6,
+                            borderWidth: 1.5,
+                            borderColor: selected ? primitives.cyan400 : primitives.neutral600,
+                            backgroundColor: selected ? primitives.cyan400 : 'transparent',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {selected ? (
+                            <Check size={13} color={primitives.neutral950} strokeWidth={3} />
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </View>
             </ScrollView>
 
             <View style={styles.pickerFooter}>
