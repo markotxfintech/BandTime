@@ -295,6 +295,50 @@ export default function CalendarScreen() {
   };
 
   const todayDateKey = useMemo(() => toDateKey(new Date()), []);
+
+  const conflictDateKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const c of conflicts) {
+      if (c.overlap_start_at) {
+        const d = new Date(c.overlap_start_at);
+        if (!Number.isNaN(d.getTime())) keys.add(toDateKey(d));
+      }
+    }
+    for (const item of rawItems) {
+      if (!item.has_conflict) continue;
+      const start = new Date(item.start_at);
+      const end = new Date(item.end_at);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+      const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+      let guard = 0;
+      while (cursor <= endDay && guard < 31) {
+        keys.add(toDateKey(cursor));
+        cursor.setDate(cursor.getDate() + 1);
+        guard++;
+      }
+    }
+    return Array.from(keys).sort();
+  }, [conflicts, rawItems]);
+
+  const conflictDateKeySet = useMemo(() => new Set(conflictDateKeys), [conflictDateKeys]);
+
+  const formatDateKeyShort = (dateKey: string) => {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    if (!y || !m || !d) return dateKey;
+    return new Date(y, m - 1, d).toLocaleDateString([], {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  };
+
+  const jumpToDateKey = (dateKey: string) => {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    if (!y || !m || !d) return;
+    setSelectedDateKey(dateKey);
+    setAnchorDate(new Date(y, m - 1, d));
+  };
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = async () => {
     if (!userId) return;
@@ -709,6 +753,7 @@ export default function CalendarScreen() {
                         );
                         const isSelected = cell.dateKey === selectedDateKey;
                         const isPastDate = cell.dateKey < todayDateKey;
+                        const hasConflictDay = !isPastDate && conflictDateKeySet.has(cell.dateKey);
                         return (
                           <Pressable
                             key={cell.dateKey}
@@ -729,6 +774,12 @@ export default function CalendarScreen() {
                                     backgroundColor: colors.bgElevated,
                                     borderColor: colors.brandSecondary,
                                     borderWidth: 1.25,
+                                  }
+                                : null,
+                              hasConflictDay
+                                ? {
+                                    borderColor: primitives.coral500,
+                                    borderWidth: 1.5,
                                   }
                                 : null,
                             ]}
@@ -820,6 +871,7 @@ export default function CalendarScreen() {
                   );
                   const isSelected = cell.dateKey === selectedDateKey;
                   const isPastDate = cell.dateKey < todayDateKey;
+                  const hasConflictDay = !isPastDate && conflictDateKeySet.has(cell.dateKey);
                   return (
                     <Pressable
                       key={cell.dateKey}
@@ -840,6 +892,12 @@ export default function CalendarScreen() {
                               backgroundColor: colors.bgElevated,
                               borderColor: colors.brandSecondary,
                               borderWidth: 1,
+                            }
+                          : null,
+                        hasConflictDay
+                          ? {
+                              borderColor: primitives.coral500,
+                              borderWidth: 1.5,
                             }
                           : null,
                       ]}
@@ -1006,9 +1064,31 @@ export default function CalendarScreen() {
               High conflict: {conflicts.length} overlapping event{conflicts.length === 1 ? '' : 's'}{' '}
               (private to you)
             </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
-              Swipe right to accept one (auto-rejects overlapping events), or swipe left to reject
-              individually.
+            {conflictDateKeys.length > 0 ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                {conflictDateKeys.map((dk) => (
+                  <Pressable
+                    key={`conflict-date-${dk}`}
+                    onPress={() => jumpToDateKey(dk)}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: radii.full,
+                      backgroundColor: 'rgba(255, 77, 109, 0.18)',
+                      borderWidth: 1,
+                      borderColor: primitives.coral500,
+                    }}
+                  >
+                    <Text style={{ color: primitives.coral400, fontSize: 11, fontWeight: '700' }}>
+                      {formatDateKeyShort(dk)} →
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 4 }}>
+              Tap a date above to jump to it. Swipe right to accept one event (auto-rejects
+              overlaps), or swipe left to reject individually.
             </Text>
           </View>
         ) : null}
