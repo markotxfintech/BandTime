@@ -21,6 +21,9 @@ import {
   resolveBandPoll,
   submitPollVote,
 } from '@/api/phase2';
+import { fetchBandFiles, shareBandFile } from '@/api/files';
+import { BandFileIcon } from '@/components/BandTimeIcons';
+import { decodePollAttachments, formatFileDate } from '@/lib/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
@@ -59,6 +62,25 @@ export default function PollDetailScreen() {
 
   const bandMembership = bands.find((b) => b.band_id === detail?.poll.band_id) ?? null;
   const isAdmin = bandMembership?.role === 'owner' || bandMembership?.role === 'admin';
+
+  const decodedDesc = useMemo(
+    () => decodePollAttachments(detail?.poll.description),
+    [detail?.poll.description]
+  );
+
+  const { data: bandFiles = [] } = useQuery({
+    queryKey:
+      userId && detail?.poll.band_id
+        ? queryKeys.bandFiles(userId, detail.poll.band_id)
+        : ['anon', 'band-files'],
+    queryFn: () => fetchBandFiles(detail!.poll.band_id),
+    enabled: Boolean(userId && detail?.poll.band_id && decodedDesc.fileIds.length > 0),
+  });
+
+  const attachedFiles = useMemo(
+    () => bandFiles.filter((f) => decodedDesc.fileIds.includes(f.id)),
+    [bandFiles, decodedDesc.fileIds]
+  );
 
   const invalidatePollCaches = () => {
     queryClient.invalidateQueries({ queryKey: ['poll-detail', id] });
@@ -223,12 +245,68 @@ export default function PollDetailScreen() {
                 {detail.poll.min_attendance ? ` • Min ${detail.poll.min_attendance} available` : ''}
                 {detail.poll.deadline_at ? ` • Closes ${formatShortDate(detail.poll.deadline_at)}` : ''}
               </Text>
-              {detail.poll.description ? (
+              {decodedDesc.cleanDescription ? (
                 <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>
-                  {detail.poll.description}
+                  {decodedDesc.cleanDescription}
                 </Text>
               ) : null}
             </View>
+
+            {attachedFiles.length > 0 ? (
+              <View
+                style={{
+                  borderRadius: radii.lg,
+                  borderWidth: 1,
+                  borderColor: colors.borderSubtle,
+                  backgroundColor: colors.bgSurface,
+                  padding: 14,
+                  gap: 8,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <BandFileIcon size={16} color={primitives.yellow500} />
+                  <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
+                    Attached files ({attachedFiles.length})
+                  </Text>
+                </View>
+                {attachedFiles.map((f) => (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => {
+                      void shareBandFile(f).catch((err: Error) =>
+                        Alert.alert('Could not open file', err.message)
+                      );
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      borderRadius: radii.md,
+                      backgroundColor: colors.bgElevated,
+                      borderWidth: 1,
+                      borderColor: colors.borderSubtle,
+                    }}
+                  >
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text
+                        style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}
+                        numberOfLines={1}
+                      >
+                        {f.name}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                        {f.file_extension} • Added {formatFileDate(f.created_at)}
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
+                      Share →
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
 
             {detail.poll.resolved_event_id ? (
               <Pressable

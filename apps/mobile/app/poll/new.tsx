@@ -11,49 +11,41 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Calendar as CalendarIcon } from 'lucide-react-native';
+import { Calendar as CalendarIcon, MapPin, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { BandFileIcon } from '@/components/BandTimeIcons';
 import { DatePickerModal } from '@/components/DatePickerModal';
+import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { fetchBandDirectory } from '@/api/phase1';
 import { createPollWithOptions } from '@/api/phase2';
+import { fetchBandFiles, uploadBandFile } from '@/api/files';
+import { encodePollAttachments } from '@/lib/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
-import type { PollResultsVisibility, PollType, PollVotingMode } from '@/types/database';
 
 interface OptionDraft {
   label: string;
   dateStr: string;
   startTime: string;
   endTime: string;
-  locationName: string;
 }
-
-const POLL_TYPES: ReadonlyArray<{ id: PollType; label: string; defaultMode: PollVotingMode }> = [
-  { id: 'date_time', label: 'Date & time', defaultMode: 'availability' },
-  { id: 'location', label: 'Location', defaultMode: 'single_choice' },
-  { id: 'general', label: 'General', defaultMode: 'single_choice' },
-  { id: 'song_selection', label: 'Song', defaultMode: 'multi_choice' },
-];
-
-const VISIBILITY_OPTIONS: ReadonlyArray<{ id: PollResultsVisibility; label: string }> = [
-  { id: 'live', label: 'Live during voting' },
-  { id: 'after_vote', label: 'After voting' },
-  { id: 'after_close', label: 'After close' },
-];
 
 export default function NewPollScreen() {
   const { colors } = useTheme();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
 
   const defaultDay1 = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   const [title, setTitle] = useState('');
-  const [pollType, setPollType] = useState<PollType>('date_time');
-  const [votingMode, setVotingMode] = useState<PollVotingMode>('availability');
-  const [visibility, setVisibility] = useState<PollResultsVisibility>('live');
+  const [locationName, setLocationName] = useState(
+    activeBand?.band.default_rehearsal_location ?? ''
+  );
+  const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
+  const [filePickerOpen, setFilePickerOpen] = useState(false);
   const [minAttendance, setMinAttendance] = useState('3');
   const [requiredIds, setRequiredIds] = useState<string[]>([]);
   const [datePickerOptionIdx, setDatePickerOptionIdx] = useState<number | null>(null);
@@ -63,7 +55,6 @@ export default function NewPollScreen() {
       dateStr: defaultDay1,
       startTime: '19:00',
       endTime: '22:00',
-      locationName: activeBand?.band.default_rehearsal_location ?? '',
     },
   ]);
 
@@ -74,11 +65,41 @@ export default function NewPollScreen() {
     enabled: Boolean(user && activeBandId),
   });
 
-  const isScheduling = pollType === 'date_time' || pollType === 'event_option';
+  const { data: bandFiles = [] } = useQuery({
+    queryKey:
+      user && activeBandId ? queryKeys.bandFiles(user.id, activeBandId) : ['anon', 'band-files'],
+    queryFn: () => fetchBandFiles(activeBandId!),
+    enabled: Boolean(user && activeBandId),
+  });
+  const approvedBandFiles = bandFiles.filter((f) => f.approval_status === 'approved');
+  const selectedFiles = approvedBandFiles.filter((f) => selectedFileIds.includes(f.id));
 
-  const selectPollType = (next: PollType, defaultMode: PollVotingMode) => {
-    setPollType(next);
-    setVotingMode(defaultMode);
+  const inlineUploadMutation = useMutation({
+    mutationFn: (args: FilePickerUploadResolution) =>
+      uploadBandFile({
+        bandId: activeBandId!,
+        uploadedBy: user!.id,
+        uri: args.picked.uri,
+        name: args.finalName,
+        mimeType: args.picked.mimeType,
+        sizeBytes: args.picked.sizeBytes,
+        isAdmin,
+        replaceExistingFile: args.replaceExistingFile,
+        version: args.version,
+      }),
+    onSuccess: (uploaded) => {
+      if (user && activeBandId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.bandFiles(user.id, activeBandId) });
+      }
+      setSelectedFileIds((prev) => (prev.includes(uploaded.id) ? prev : [...prev, uploaded.id]));
+    },
+    onError: (err: Error) => Alert.alert('Upload failed', err.message),
+  });
+
+  const toggleAttachedFile = (fileId: string) => {
+    setSelectedFileIds((prev) =>
+      prev.includes(fileId) ? prev.filter((id) => id !== fileId) : [...prev, fileId]
+    );
   };
 
   const toggleRequired = (memberUserId: string) => {
@@ -103,11 +124,10 @@ export default function NewPollScreen() {
     setOptions((prev) => [
       ...prev,
       {
-        label: isScheduling ? `Time slot ${prev.length + 1}` : `Option ${prev.length + 1}`,
+        label: `Time slot ${prev.length + 1}`,
         dateStr: nextDate,
         startTime: '19:00',
         endTime: '22:00',
-        locationName: activeBand?.band.default_rehearsal_location ?? '',
       },
     ]);
   };
@@ -127,7 +147,6 @@ export default function NewPollScreen() {
         dateStr: sameDate,
         startTime: `${pad2(nextStartHour)}:00`,
         endTime: `${pad2(nextEndHour)}:00`,
-        locationName: last?.locationName ?? activeBand?.band.default_rehearsal_location ?? '',
       },
     ]);
   };
@@ -140,39 +159,37 @@ export default function NewPollScreen() {
     mutationFn: async (publishImmediately: boolean) => {
       if (!user || !activeBandId) throw new Error('Select a band first');
       if (!title.trim()) throw new Error('Poll title is required');
-      if (isScheduling && options.length < 1) throw new Error('Add at least 1 date option');
-      if (!isScheduling && options.length < 2) throw new Error('Add at least 2 options');
+      if (options.length < 1) throw new Error('Add at least 1 date option');
 
       const tz = activeBand?.band.default_time_zone ?? 'UTC';
       const parsedMin = parseInt(minAttendance, 10);
+      const trimmedLocation = locationName.trim() || null;
 
       const formattedOptions = options.map((o) => {
         if (!o.label.trim()) throw new Error('Every option must have a label');
-        if (isScheduling) {
-          const startAt = new Date(`${o.dateStr}T${o.startTime}:00`).toISOString();
-          const endAt = new Date(`${o.dateStr}T${o.endTime}:00`).toISOString();
-          if (new Date(endAt) <= new Date(startAt)) {
-            throw new Error(`End time must be after start time for "${o.label}"`);
-          }
-          return {
-            label: o.label,
-            startAt,
-            endAt,
-            timeZone: tz,
-            locationName: o.locationName || null,
-          };
+        const startAt = new Date(`${o.dateStr}T${o.startTime}:00`).toISOString();
+        const endAt = new Date(`${o.dateStr}T${o.endTime}:00`).toISOString();
+        if (new Date(endAt) <= new Date(startAt)) {
+          throw new Error(`End time must be after start time for "${o.label}"`);
         }
-        return { label: o.label, locationName: o.locationName || null };
+        return {
+          label: o.label,
+          startAt,
+          endAt,
+          timeZone: tz,
+          locationName: trimmedLocation,
+        };
       });
 
       return createPollWithOptions({
         bandId: activeBandId,
         createdBy: user.id,
         title,
-        pollType,
-        votingMode,
+        description: encodePollAttachments(undefined, selectedFileIds),
+        pollType: 'date_time',
+        votingMode: 'availability',
         minAttendance: Number.isFinite(parsedMin) && parsedMin >= 1 ? parsedMin : null,
-        resultsVisibility: visibility,
+        resultsVisibility: 'live',
         allowVoteChanges: true,
         options: formattedOptions,
         requiredUserIds: requiredIds,
@@ -209,36 +226,6 @@ export default function NewPollScreen() {
             </Pressable>
           </View>
 
-          {/* Type Chips Row (Figma 04.3: Date & time Cyan active) */}
-          <View style={styles.chipRow}>
-            {POLL_TYPES.map((t) => {
-              const active = pollType === t.id;
-              return (
-                <Pressable
-                  key={t.id}
-                  onPress={() => selectPollType(t.id, t.defaultMode)}
-                  style={[
-                    styles.typeChip,
-                    {
-                      backgroundColor: active ? primitives.cyan400 : colors.bgSurface,
-                      borderColor: active ? primitives.cyan400 : colors.borderSubtle,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: active ? primitives.neutral950 : colors.textSecondary,
-                      fontSize: 12,
-                      fontWeight: '700',
-                    }}
-                  >
-                    {t.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
           {/* Poll title* */}
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.textSecondary }]}>Poll title*</Text>
@@ -266,7 +253,7 @@ export default function NewPollScreen() {
             ]}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
-              {isScheduling ? 'Date & time options' : 'Options (minimum 2)'}
+              Date & time options
             </Text>
 
             {options.map((opt, idx) => (
@@ -300,113 +287,196 @@ export default function NewPollScreen() {
                     </Pressable>
                   ) : null}
                 </View>
-                {isScheduling ? (
-                  <View style={styles.row}>
-                    <View
-                      style={[
-                        styles.dateBox,
-                        {
-                          flex: 1.5,
-                          backgroundColor: colors.bgSurface,
-                          borderColor: colors.borderDefault,
-                        },
-                      ]}
+                <View style={styles.row}>
+                  <View
+                    style={[
+                      styles.dateBox,
+                      {
+                        flex: 1.5,
+                        backgroundColor: colors.bgSurface,
+                        borderColor: colors.borderDefault,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      value={opt.dateStr}
+                      onChangeText={(val) => updateOption(idx, { dateStr: val })}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={colors.textMuted}
+                      style={[styles.dateText, { color: colors.textPrimary }]}
+                    />
+                    <Pressable
+                      onPress={() => setDatePickerOptionIdx(idx)}
+                      hitSlop={8}
+                      style={[styles.calBtn, { backgroundColor: primitives.cyan900 }]}
                     >
-                      <TextInput
-                        value={opt.dateStr}
-                        onChangeText={(val) => updateOption(idx, { dateStr: val })}
-                        placeholder="YYYY-MM-DD"
-                        placeholderTextColor={colors.textMuted}
-                        style={[styles.dateText, { color: colors.textPrimary }]}
-                      />
-                      <Pressable
-                        onPress={() => setDatePickerOptionIdx(idx)}
-                        hitSlop={8}
-                        style={[styles.calBtn, { backgroundColor: primitives.cyan900 }]}
-                      >
-                        <CalendarIcon size={14} color={primitives.cyan300} />
-                      </Pressable>
-                    </View>
-                    <TextInput
-                      value={opt.startTime}
-                      onChangeText={(val) => updateOption(idx, { startTime: val })}
-                      placeholder="19:00"
-                      placeholderTextColor={colors.textMuted}
-                      style={[
-                        styles.smallInput,
-                        {
-                          flex: 0.9,
-                          backgroundColor: colors.bgSurface,
-                          borderColor: colors.borderDefault,
-                          color: colors.textPrimary,
-                        },
-                      ]}
-                    />
-                    <TextInput
-                      value={opt.endTime}
-                      onChangeText={(val) => updateOption(idx, { endTime: val })}
-                      placeholder="22:00"
-                      placeholderTextColor={colors.textMuted}
-                      style={[
-                        styles.smallInput,
-                        {
-                          flex: 0.9,
-                          backgroundColor: colors.bgSurface,
-                          borderColor: colors.borderDefault,
-                          color: colors.textPrimary,
-                        },
-                      ]}
-                    />
+                      <CalendarIcon size={14} color={primitives.cyan300} />
+                    </Pressable>
                   </View>
-                ) : null}
+                  <TextInput
+                    value={opt.startTime}
+                    onChangeText={(val) => updateOption(idx, { startTime: val })}
+                    placeholder="19:00"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.smallInput,
+                      {
+                        flex: 0.9,
+                        backgroundColor: colors.bgSurface,
+                        borderColor: colors.borderDefault,
+                        color: colors.textPrimary,
+                      },
+                    ]}
+                  />
+                  <TextInput
+                    value={opt.endTime}
+                    onChangeText={(val) => updateOption(idx, { endTime: val })}
+                    placeholder="22:00"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.smallInput,
+                      {
+                        flex: 0.9,
+                        backgroundColor: colors.bgSurface,
+                        borderColor: colors.borderDefault,
+                        color: colors.textPrimary,
+                      },
+                    ]}
+                  />
+                </View>
               </View>
             ))}
 
-            {isScheduling ? (
-              <View style={styles.addBtnRow}>
-                <Pressable
-                  onPress={addSameDayTimeSlot}
-                  style={[
-                    styles.addDateBtn,
-                    {
-                      flex: 1,
-                      backgroundColor: primitives.violet900,
-                      borderColor: 'rgba(166, 107, 255, 0.55)',
-                    },
-                  ]}
-                >
-                  <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
-                    + Same day, new time
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={addOption}
-                  style={[
-                    styles.addDateBtn,
-                    {
-                      flex: 1,
-                      backgroundColor: primitives.cyan900,
-                      borderColor: 'rgba(70, 187, 202, 0.55)',
-                    },
-                  ]}
-                >
-                  <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                    + Add date
-                  </Text>
-                </Pressable>
-              </View>
-            ) : (
+            <View style={styles.addBtnRow}>
+              <Pressable
+                onPress={addSameDayTimeSlot}
+                style={[
+                  styles.addDateBtn,
+                  {
+                    flex: 1,
+                    backgroundColor: primitives.violet900,
+                    borderColor: 'rgba(166, 107, 255, 0.55)',
+                  },
+                ]}
+              >
+                <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
+                  + Same day, new time
+                </Text>
+              </Pressable>
               <Pressable
                 onPress={addOption}
                 style={[
                   styles.addDateBtn,
-                  { backgroundColor: primitives.cyan900, borderColor: 'rgba(70, 187, 202, 0.55)' },
+                  {
+                    flex: 1,
+                    backgroundColor: primitives.cyan900,
+                    borderColor: 'rgba(70, 187, 202, 0.55)',
+                  },
                 ]}
               >
-                <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-                  + Add option
+                <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
+                  + Add date
                 </Text>
               </Pressable>
+            </View>
+          </View>
+
+          {/* Optional Card 1: Location */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MapPin size={16} color={primitives.cyan300} />
+                <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                  Location
+                </Text>
+              </View>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Optional</Text>
+            </View>
+            <TextInput
+              value={locationName}
+              onChangeText={setLocationName}
+              placeholder="Studio, venue, or address"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.bgElevated,
+                  borderColor: colors.borderDefault,
+                  color: colors.textPrimary,
+                },
+              ]}
+            />
+          </View>
+
+          {/* Optional Card 2: Add File */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <BandFileIcon size={16} color={primitives.yellow500} />
+                <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                  Add file
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setFilePickerOpen(true)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: radii.full,
+                  borderWidth: 1,
+                  backgroundColor: primitives.cyan900,
+                  borderColor: primitives.cyan500,
+                }}
+              >
+                <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                  {selectedFiles.length > 0 ? 'Edit' : 'Attach +'}
+                </Text>
+              </Pressable>
+            </View>
+            {selectedFiles.length === 0 ? (
+              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                Optional — attach a demo, rider, chart, or photo from Band Files or your phone.
+              </Text>
+            ) : (
+              <View style={{ gap: 6 }}>
+                {selectedFiles.map((f) => (
+                  <View
+                    key={f.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      borderRadius: radii.md,
+                      backgroundColor: colors.bgElevated,
+                      borderWidth: 1,
+                      borderColor: colors.borderSubtle,
+                    }}
+                  >
+                    <Text
+                      style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '600', flex: 1 }}
+                      numberOfLines={1}
+                    >
+                      {f.name}
+                    </Text>
+                    <Pressable onPress={() => toggleAttachedFile(f.id)} hitSlop={8}>
+                      <X size={15} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
             )}
           </View>
 
@@ -438,39 +508,7 @@ export default function NewPollScreen() {
               />
             </View>
 
-            <View style={{ gap: 6 }}>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>Results visibility</Text>
-              <View style={styles.chipRow}>
-                {VISIBILITY_OPTIONS.map((v) => {
-                  const active = visibility === v.id;
-                  return (
-                    <Pressable
-                      key={v.id}
-                      onPress={() => setVisibility(v.id)}
-                      style={[
-                        styles.smallChip,
-                        {
-                          backgroundColor: active ? primitives.cyan900 : colors.bgElevated,
-                          borderColor: active ? primitives.cyan500 : colors.borderSubtle,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: active ? primitives.cyan300 : colors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {v.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {isScheduling && members.length > 0 ? (
+            {members.length > 0 ? (
               <View style={{ gap: 6 }}>
                 <Text style={{ color: colors.textMuted, fontSize: 12 }}>Required members</Text>
                 <View style={styles.chipRow}>
@@ -542,6 +580,18 @@ export default function NewPollScreen() {
             updateOption(datePickerOptionIdx, { dateStr: picked });
           }
         }}
+      />
+
+      <FilePickerModal
+        visible={filePickerOpen}
+        files={approvedBandFiles}
+        allBandFiles={bandFiles}
+        selectedFileIds={selectedFileIds}
+        uploading={inlineUploadMutation.isPending}
+        canUploadFromPhone={Boolean(isAdmin || activeBand?.band.allow_member_file_uploads)}
+        onToggleFile={toggleAttachedFile}
+        onUploadResolved={(res) => inlineUploadMutation.mutate(res)}
+        onClose={() => setFilePickerOpen(false)}
       />
     </SafeAreaView>
   );

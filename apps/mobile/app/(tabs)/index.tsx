@@ -246,10 +246,12 @@ export default function HomeScreen() {
               ]}
             >
               <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700' }}>
-                {en.brand.calendarHeadline}
+                You’re all set — waiting for a band invite
               </Text>
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                Create your first band workspace or open an invite link to join your bandmates.
+              <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
+                Once a band admin sends you an invite link, tap it to unlock band schedules, polls,
+                setlists, and channels. Meanwhile you can organize your personal gear and documents,
+                or create your own band.
               </Text>
               <Pressable onPress={() => router.push('/(auth)/create-band')}>
                 <LinearGradient
@@ -261,6 +263,40 @@ export default function HomeScreen() {
                   <Text style={styles.gradientCtaText}>{en.onboarding.createBandButton}</Text>
                 </LinearGradient>
               </Pressable>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable
+                  onPress={() => router.push('/equipment')}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: radii.md,
+                    borderWidth: 1,
+                    borderColor: colors.borderDefault,
+                    backgroundColor: colors.bgElevated,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '700' }}>
+                    Personal Gear
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => router.push('/settings/documents')}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: radii.md,
+                    borderWidth: 1,
+                    borderColor: colors.borderDefault,
+                    backgroundColor: colors.bgElevated,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '700' }}>
+                    Documents
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           )}
 

@@ -22,13 +22,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
-import { FilePickerModal } from '@/components/FilePickerModal';
+import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
+import { fetchBandDirectory } from '@/api/phase1';
 import {
   cancelBandEvent,
   confirmBandEvent,
   fetchEventDetail,
+  setEventParticipants,
   setEventRsvp,
 } from '@/api/phase2';
 import { fetchBandConversations } from '@/api/phase3';
@@ -43,7 +45,13 @@ import {
   setEventLinkedSetlist,
   toggleEventEquipmentPacked,
 } from '@/api/phase4';
-import { fetchBandFiles, fetchEventFiles, setEventAttachedFiles, shareBandFile } from '@/api/files';
+import {
+  fetchBandFiles,
+  fetchEventFiles,
+  setEventAttachedFiles,
+  shareBandFile,
+  uploadBandFile,
+} from '@/api/files';
 import {
   BandFileIcon,
   BandInstrumentIcon,
@@ -207,6 +215,17 @@ export default function EventDetailScreen() {
   });
   const approvedBandFiles = bandFiles.filter((f) => f.approval_status === 'approved');
 
+  const { data: bandDirectory = [] } = useQuery({
+    queryKey:
+      userId && eventBandId ? queryKeys.bandMembers(userId, eventBandId) : ['anon', 'band-members'],
+    queryFn: () => fetchBandDirectory(eventBandId!),
+    enabled: Boolean(isAdmin && eventBandId),
+  });
+  const activeBandMembers = useMemo(
+    () => bandDirectory.filter((m) => m.status === 'active'),
+    [bandDirectory]
+  );
+
   const [setlistModalOpen, setSetlistModalOpen] = useState(false);
   const [draftSetlistId, setDraftSetlistId] = useState<string | null>(null);
   const [setlistError, setSetlistError] = useState<string | null>(null);
@@ -214,6 +233,10 @@ export default function EventDetailScreen() {
   const [equipmentModalOpen, setEquipmentModalOpen] = useState(false);
   const [draftEquipmentIds, setDraftEquipmentIds] = useState<string[]>([]);
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
+
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [draftMemberUserIds, setDraftMemberUserIds] = useState<string[]>([]);
+  const [membersError, setMembersError] = useState<string | null>(null);
 
   const [filePickerOpen, setFilePickerOpen] = useState(false);
 
@@ -345,6 +368,74 @@ export default function EventDetailScreen() {
     },
     onError: (err: Error) => Alert.alert('Could not attach files', err.message),
   });
+
+  const inlineUploadMutation = useMutation({
+    mutationFn: async (args: FilePickerUploadResolution) => {
+      if (!eventBandId || !id || !userId) throw new Error('Event context not ready.');
+      const uploaded = await uploadBandFile({
+        bandId: eventBandId,
+        uploadedBy: userId,
+        uri: args.picked.uri,
+        name: args.finalName,
+        mimeType: args.picked.mimeType,
+        sizeBytes: args.picked.sizeBytes,
+        isAdmin: true,
+        replaceExistingFile: args.replaceExistingFile,
+        version: args.version,
+      });
+      const currentIds = eventFiles.map((f) => f.id);
+      const nextIds = currentIds.includes(uploaded.id) ? currentIds : [...currentIds, uploaded.id];
+      await setEventAttachedFiles({
+        eventId: id,
+        bandId: eventBandId,
+        fileIds: nextIds,
+        attachedBy: userId,
+      });
+      return uploaded;
+    },
+    onSuccess: () => {
+      if (userId && eventBandId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.bandFiles(userId, eventBandId) });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.eventFiles(id ?? '') });
+      queryClient.invalidateQueries({ queryKey: ['calendar-event-file-counts'] });
+      queryClient.invalidateQueries({ queryKey: ['home-event-file-counts'] });
+    },
+    onError: (err: Error) => Alert.alert('Upload failed', err.message),
+  });
+
+  const updateMembersMutation = useMutation({
+    mutationFn: async (selectedUserIds: string[]) => {
+      if (!eventBandId || !id || !userId) throw new Error('Event context not ready.');
+      await setEventParticipants({
+        bandId: eventBandId,
+        eventId: id,
+        userIds: selectedUserIds,
+        invitedBy: userId,
+      });
+    },
+    onSuccess: () => {
+      setMembersError(null);
+      setMembersModalOpen(false);
+      invalidateEventCaches();
+    },
+    onError: (err: Error) => setMembersError(err.message),
+  });
+
+  const openMembersPicker = () => {
+    const currentUserIds = (data?.participants ?? [])
+      .map((p) => p.user_id)
+      .filter((uid): uid is string => Boolean(uid));
+    setDraftMemberUserIds(currentUserIds);
+    setMembersError(null);
+    setMembersModalOpen(true);
+  };
+
+  const toggleDraftMemberUserId = (memberUserId: string) => {
+    setDraftMemberUserIds((prev) =>
+      prev.includes(memberUserId) ? prev.filter((x) => x !== memberUserId) : [...prev, memberUserId]
+    );
+  };
 
   const openSetlistPicker = () => {
     setDraftSetlistId(linkedSetlist?.id ?? null);
@@ -784,6 +875,18 @@ export default function EventDetailScreen() {
                     </Pressable>
                   )}
                 </View>
+              ) : data.event.status === 'confirmed' || data.event.status === 'tentative' ? (
+                <View
+                  style={[
+                    styles.card,
+                    { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                  ]}
+                >
+                  <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18 }}>
+                    View only — you are not listed as a participant on this event. An admin can add
+                    you below if your attendance is needed.
+                  </Text>
+                </View>
               ) : null}
 
               {/* 2.5 Event Itinerary & Transport Card (Concerts / Gigs / Travel only) */}
@@ -1127,9 +1230,27 @@ export default function EventDetailScreen() {
                   { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
                 ]}
               >
-                <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-                  Participants ({goingCount}/{data.participants.length} going)
-                </Text>
+                <View style={styles.kvRow}>
+                  <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                    Participants ({goingCount}/{data.participants.length} going)
+                  </Text>
+                  {isAdmin ? (
+                    <Pressable
+                      onPress={openMembersPicker}
+                      style={[
+                        styles.resourceActionPill,
+                        {
+                          backgroundColor: primitives.cyan900,
+                          borderColor: primitives.cyan500,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
+                        Manage
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
 
                 {data.participants.map((p) => {
                   const name = p.guest_full_name
@@ -1537,13 +1658,160 @@ export default function EventDetailScreen() {
       </Modal>
 
       {/* Admin Modal: Attach / Edit Files */}
+      {/* Admin Modal: Manage Event Participants */}
+      <Modal
+        visible={membersModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMembersModalOpen(false)}
+      >
+        <ModalBackdrop align="center" onPress={() => setMembersModalOpen(false)}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              borderRadius: 22,
+              borderWidth: 1,
+              padding: 18,
+              gap: 12,
+              backgroundColor: modalSurfaceColors.background,
+              borderColor: modalSurfaceColors.border,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Text style={{ color: primitives.neutral50, fontSize: 17, fontWeight: '800' }}>
+                Event Members ({draftMemberUserIds.length})
+              </Text>
+              <Pressable onPress={() => setMembersModalOpen(false)} hitSlop={10}>
+                <X size={20} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+
+            {membersError ? (
+              <View
+                style={{
+                  backgroundColor: primitives.coral900,
+                  borderColor: primitives.coral500,
+                  borderWidth: 1,
+                  borderRadius: radii.md,
+                  padding: 10,
+                }}
+              >
+                <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '600' }}>
+                  {membersError}
+                </Text>
+              </View>
+            ) : null}
+
+            <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 8 }}>
+              {activeBandMembers.length === 0 ? (
+                <Text style={{ color: primitives.neutral400, fontSize: 13 }}>
+                  No active band members found.
+                </Text>
+              ) : (
+                activeBandMembers.map((m) => {
+                  const selected = draftMemberUserIds.includes(m.user_id);
+                  const fullName =
+                    `${m.first_name ?? ''} ${m.last_name ?? ''}`.trim() ||
+                    m.nickname ||
+                    'Band member';
+                  const sub = m.role.charAt(0).toUpperCase() + m.role.slice(1);
+
+                  return (
+                    <TouchableOpacity
+                      key={m.user_id}
+                      activeOpacity={0.75}
+                      onPress={() => toggleDraftMemberUserId(m.user_id)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        paddingHorizontal: 12,
+                        paddingVertical: 11,
+                        borderRadius: radii.md,
+                        borderWidth: 1,
+                        backgroundColor: selected
+                          ? 'rgba(70, 187, 202, 0.14)'
+                          : modalSurfaceColors.inputBg,
+                        borderColor: selected
+                          ? primitives.cyan400
+                          : modalSurfaceColors.subtleBorder,
+                      }}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}
+                          numberOfLines={1}
+                        >
+                          {fullName}
+                        </Text>
+                        {sub ? (
+                          <Text
+                            style={{ color: primitives.neutral400, fontSize: 11.5 }}
+                            numberOfLines={1}
+                          >
+                            {sub}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
+                          borderWidth: 1.5,
+                          borderColor: selected ? primitives.cyan400 : primitives.neutral600,
+                          backgroundColor: selected ? primitives.cyan400 : 'transparent',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {selected ? (
+                          <Check size={13} color={primitives.neutral950} strokeWidth={3} />
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Cancel"
+                  variant="secondary"
+                  onPress={() => setMembersModalOpen(false)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Save Members"
+                  variant="primary"
+                  loading={updateMembersMutation.isPending}
+                  onPress={() => updateMembersMutation.mutate(draftMemberUserIds)}
+                />
+              </View>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
+
       {eventBandId && isAdmin ? (
         <FilePickerModal
           visible={filePickerOpen}
           files={approvedBandFiles}
           allBandFiles={bandFiles}
           selectedFileIds={eventFiles.map((f) => f.id)}
-          canUploadFromPhone={false}
+          uploading={inlineUploadMutation.isPending}
+          canUploadFromPhone={isAdmin}
           onToggleFile={(fileId) => {
             const current = eventFiles.map((f) => f.id);
             const next = current.includes(fileId)
@@ -1551,6 +1819,7 @@ export default function EventDetailScreen() {
               : [...current, fileId];
             attachFilesMutation.mutate(next);
           }}
+          onUploadResolved={(res) => inlineUploadMutation.mutate(res)}
           onClose={() => setFilePickerOpen(false)}
         />
       ) : null}

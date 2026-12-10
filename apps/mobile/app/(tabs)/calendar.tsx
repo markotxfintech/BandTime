@@ -398,10 +398,12 @@ export default function CalendarScreen() {
         ? primitives.emerald400
         : primitives.amber400;
 
+    const isParticipant = isBandEvent && item.rsvp_status !== null;
+
     return (
       <SwipeCalendarEventCard
         key={`${keyPrefix}-${item.item_type}-${item.item_id}`}
-        enabled={isBandEvent}
+        enabled={isParticipant}
         onGoing={() => quickRsvpMutation.mutate({ eventId: item.item_id, status: 'going' })}
         onNotComing={() =>
           quickRsvpMutation.mutate({ eventId: item.item_id, status: 'not_going' })
@@ -477,6 +479,21 @@ export default function CalendarScreen() {
                 <View style={styles.rejectedPill}>
                   <XCircle size={13} color={primitives.coral400} />
                   <Text style={styles.rejectedPillText}>Not going</Text>
+                </View>
+              ) : isBandEvent && item.rsvp_status === null ? (
+                <View
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: radii.full,
+                    backgroundColor: colors.bgElevated,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                  }}
+                >
+                  <Text style={{ color: colors.textMuted, fontSize: 10.5, fontWeight: '700' }}>
+                    View only
+                  </Text>
                 </View>
               ) : null}
             </View>

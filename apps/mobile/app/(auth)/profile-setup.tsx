@@ -116,7 +116,7 @@ export default function ProfileSetupScreen() {
           <View style={styles.headerBlock}>
             <View style={[styles.stepPill, { backgroundColor: colors.brandSecondarySubtle }]}>
               <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                Step 1 of 2 • Musician profile
+                Musician profile
               </Text>
             </View>
             <Text style={[styles.h1, { color: colors.textPrimary }]}>

@@ -25,7 +25,7 @@ import { en } from '@/i18n/en';
 
 export default function CreateBandScreen() {
   const { colors, mode } = useTheme();
-  const { user, selectBand } = useBandContext();
+  const { user, bands, selectBand } = useBandContext();
   const queryClient = useQueryClient();
   const router = useRouter();
   const locationRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -108,15 +108,15 @@ export default function CreateBandScreen() {
           <View style={styles.headerBlock}>
             <View style={[styles.stepPill, { backgroundColor: colors.brandPrimarySubtle }]}>
               <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '700' }}>
-                Step 2 of 2 • Band workspace
+                Optional • Band workspace
               </Text>
             </View>
             <Text style={[styles.h1, { color: colors.textPrimary }]}>
               {en.onboarding.createBandTitle}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
-              {en.brand.heroSubheadline} You become the band Owner and can invite members right
-              away.
+              Creating a band is optional. If you’re joining an existing band as a member, skip this
+              step and open your invite link when it arrives.
             </Text>
           </View>
 
@@ -193,7 +193,15 @@ export default function CreateBandScreen() {
             loading={submitting}
             onPress={handleCreate}
           />
-          <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
+          {bands.length === 0 ? (
+            <Button
+              label="Skip for now — enter app"
+              variant="secondary"
+              onPress={() => router.replace('/(tabs)')}
+            />
+          ) : (
+            <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
+          )}
         </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

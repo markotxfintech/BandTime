@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,21 +15,32 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Archive, ArchiveRestore, Pencil, Trash2, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
+import { SwipeActionCard } from '@/components/SwipeActionCard';
 import { fetchBandPolls } from '@/api/phase2';
 import {
   fetchBandConversations,
   fetchConversationMessages,
+  fetchMyLinkedEventIds,
   fetchNotifications,
   sendMessage,
+  softDeleteMessage,
+  updateMessageBody,
 } from '@/api/phase3';
+import {
+  getArchivedEventConvIds,
+  setArchivedEventConvIds,
+} from '@/lib/archivedChatsStorage';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
+import type { ChatMessage } from '@/types/database';
 
-type ChannelFilter = 'general' | 'announcements' | 'events';
+type ChannelFilter = 'announcements' | 'general' | 'events';
 
 export default function MessagesScreen() {
   const { colors } = useTheme();
@@ -37,9 +49,22 @@ export default function MessagesScreen() {
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
 
-  const [channelTab, setChannelTab] = useState<ChannelFilter>('general');
+  const [channelTab, setChannelTab] = useState<ChannelFilter>('announcements');
   const [draftBody, setDraftBody] = useState('');
+  const [archivedConvIds, setArchivedConvIds] = useState<string[]>([]);
+  const [showArchivedEvents, setShowArchivedEvents] = useState(false);
+  const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
+
+  useEffect(() => {
+    if (!userId) {
+      setArchivedConvIds([]);
+      return;
+    }
+    void getArchivedEventConvIds(userId).then(setArchivedConvIds);
+  }, [userId]);
 
   const {
     data: conversations = [],
@@ -76,10 +101,58 @@ export default function MessagesScreen() {
     () => conversations.find((c) => c.conversation_type === 'announcements') ?? null,
     [conversations]
   );
-  const eventConvs = useMemo(
+  const allEventConvs = useMemo(
     () => conversations.filter((c) => c.conversation_type === 'event_discussion'),
     [conversations]
   );
+
+  const allEventIds = useMemo(
+    () =>
+      allEventConvs
+        .map((c) => c.event_id)
+        .filter((eid): eid is string => Boolean(eid))
+        .sort(),
+    [allEventConvs]
+  );
+
+  const { data: myLinkedEventIds = [] } = useQuery({
+    queryKey: ['my-linked-event-ids', userId, allEventIds.join(',')],
+    queryFn: () => fetchMyLinkedEventIds(userId!, allEventIds),
+    enabled: Boolean(userId && allEventIds.length > 0),
+  });
+
+  // Only show event chats for events the user is linked to, sorted newest message first
+  const linkedEventConvs = useMemo(() => {
+    const linkedSet = new Set(myLinkedEventIds);
+    return allEventConvs
+      .filter((c) => Boolean(c.event_id && linkedSet.has(c.event_id)))
+      .sort((a, b) => {
+        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+        return tb - ta;
+      });
+  }, [allEventConvs, myLinkedEventIds]);
+
+  const archivedSet = useMemo(() => new Set(archivedConvIds), [archivedConvIds]);
+
+  const activeEventConvs = useMemo(
+    () => linkedEventConvs.filter((c) => !archivedSet.has(c.conversation_id)),
+    [linkedEventConvs, archivedSet]
+  );
+
+  const archivedEventConvs = useMemo(
+    () => linkedEventConvs.filter((c) => archivedSet.has(c.conversation_id)),
+    [linkedEventConvs, archivedSet]
+  );
+
+  const toggleArchiveEventConv = (convId: string) => {
+    if (!userId) return;
+    setArchivedConvIds((prev) => {
+      const next = prev.includes(convId) ? prev.filter((id) => id !== convId) : [...prev, convId];
+      void setArchivedEventConvIds(userId, next);
+      return next;
+    });
+  };
 
   const activeFeedConv =
     channelTab === 'general'
@@ -128,6 +201,55 @@ export default function MessagesScreen() {
     onError: (err: Error) => Alert.alert('Could not send message', err.message),
   });
 
+  const editMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingMsg) throw new Error('No announcement selected');
+      return updateMessageBody(editingMsg.id, editDraft);
+    },
+    onSuccess: () => {
+      setEditError(null);
+      setEditingMsg(null);
+      setEditDraft('');
+      if (userId && activeFeedConv && activeBandId) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.conversationThread(
+            userId,
+            activeBandId,
+            activeFeedConv.conversation_id
+          ),
+        });
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.bandConversations(userId, activeBandId),
+        });
+      }
+    },
+    onError: (err: Error) => setEditError(err.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (msgId: string) => softDeleteMessage(msgId),
+    onSuccess: () => {
+      if (userId && activeFeedConv && activeBandId) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.conversationThread(
+            userId,
+            activeBandId,
+            activeFeedConv.conversation_id
+          ),
+        });
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.bandConversations(userId, activeBandId),
+        });
+      }
+    },
+    onError: (err: Error) => Alert.alert('Could not delete announcement', err.message),
+  });
+
+  const visibleFeedMessages = useMemo(
+    () => feedMessages.filter((m) => !m.deleted_at),
+    [feedMessages]
+  );
+
   const unreadAlerts = notifications.filter((n) => !n.read_at).length;
   const openPoll = bandPolls.find((p) => p.status === 'open') ?? null;
   const canCompose =
@@ -141,7 +263,16 @@ export default function MessagesScreen() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 6 : 0}
       >
         <View style={styles.container}>
-          {/* Header matching Figma 05.1: Messages | Band Magenta Pill */}
+          {/* Top Back Button + Header matching Figma 05.1: Messages | Band Magenta Pill */}
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            hitSlop={10}
+            style={{ alignSelf: 'flex-start', paddingVertical: 2 }}
+          >
+            <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
+              ← Back
+            </Text>
+          </Pressable>
           <View style={styles.headerRow}>
             <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.messages.title}</Text>
             <View style={styles.headerRight}>
@@ -177,27 +308,31 @@ export default function MessagesScreen() {
             </View>
           </View>
 
-          {/* Channel Pills matching Figma 05.1: General (N) Magenta active | Announcements | Events */}
+          {/* Channel Pills: Announcements (Admin) | General (All) | Events (Linked Members) */}
           <View style={styles.channelRow}>
             {(
               [
-                {
-                  id: 'general',
-                  label:
-                    generalConv && generalConv.unread_count > 0
-                      ? `General (${generalConv.unread_count})`
-                      : 'General',
-                },
                 {
                   id: 'announcements',
                   label:
                     announcementsConv && announcementsConv.unread_count > 0
                       ? `Announcements (${announcementsConv.unread_count})`
                       : 'Announcements',
+                  hasUnread: (announcementsConv?.unread_count ?? 0) > 0,
+                },
+                {
+                  id: 'general',
+                  label:
+                    generalConv && generalConv.unread_count > 0
+                      ? `General (${generalConv.unread_count})`
+                      : 'General',
+                  hasUnread: (generalConv?.unread_count ?? 0) > 0,
                 },
                 {
                   id: 'events',
-                  label: eventConvs.length > 0 ? `Events (${eventConvs.length})` : 'Events',
+                  label:
+                    activeEventConvs.length > 0 ? `Events (${activeEventConvs.length})` : 'Events',
+                  hasUnread: activeEventConvs.some((c) => (c.unread_count ?? 0) > 0),
                 },
               ] as const
             ).map((ch) => {
@@ -211,6 +346,9 @@ export default function MessagesScreen() {
                     {
                       backgroundColor: active ? colors.brandPrimary : colors.bgSurface,
                       borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
                     },
                   ]}
                 >
@@ -223,6 +361,18 @@ export default function MessagesScreen() {
                   >
                     {ch.label}
                   </Text>
+                  {ch.hasUnread ? (
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 4,
+                        backgroundColor: primitives.coral500,
+                        borderWidth: active ? 1 : 0,
+                        borderColor: primitives.white,
+                      }}
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -254,9 +404,9 @@ export default function MessagesScreen() {
               <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
             </View>
           ) : channelTab === 'events' ? (
-            /* Events discussion thread list */
+            /* Events discussion thread list (linked members only, newest first, swipe to archive) */
             <ScrollView contentContainerStyle={styles.feedContent}>
-              {eventConvs.length === 0 ? (
+              {activeEventConvs.length === 0 ? (
                 <View
                   style={[
                     styles.emptyCard,
@@ -264,41 +414,139 @@ export default function MessagesScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                    No event discussions yet. Every rehearsal or gig creates its own thread.
+                    {archivedEventConvs.length > 0
+                      ? 'All your event chats are archived.'
+                      : 'No event discussions yet. Event chats appear here for events you are linked to.'}
                   </Text>
                 </View>
               ) : (
-                eventConvs.map((conv) => (
-                  <Pressable
-                    key={conv.conversation_id}
-                    onPress={() => router.push(`/messages/${conv.conversation_id}`)}
-                    style={[
-                      styles.eventThreadCard,
-                      { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
-                    ]}
-                  >
-                    <View style={styles.rowBetween}>
-                      <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                        Event discussion
-                      </Text>
-                      {conv.last_message_at ? (
-                        <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                          {formatShortDate(conv.last_message_at)}
+                <>
+                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                    Swipe left on a chat to archive it. Newest messages appear on top.
+                  </Text>
+                  {activeEventConvs.map((conv) => (
+                    <SwipeActionCard
+                      key={conv.conversation_id}
+                      rightAction={{
+                        label: 'Archive',
+                        backgroundColor: primitives.amber900,
+                        textColor: primitives.amber400,
+                        icon: <Archive size={17} color={primitives.amber400} />,
+                        onPress: () => toggleArchiveEventConv(conv.conversation_id),
+                      }}
+                    >
+                      <Pressable
+                        onPress={() => router.push(`/messages/${conv.conversation_id}`)}
+                        style={[
+                          styles.eventThreadCard,
+                          { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                        ]}
+                      >
+                        <View style={styles.rowBetween}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
+                              Event discussion
+                            </Text>
+                            {(conv.unread_count ?? 0) > 0 ? (
+                              <View
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: 4,
+                                  backgroundColor: primitives.coral500,
+                                }}
+                              />
+                            ) : null}
+                          </View>
+                          {conv.last_message_at ? (
+                            <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                              {formatShortDate(conv.last_message_at)}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
+                          {conv.title ?? 'Event thread'}
                         </Text>
-                      ) : null}
-                    </View>
-                    <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-                      {conv.title ?? 'Event thread'}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={2}>
-                      {conv.last_message_body ?? 'Tap to open event discussion.'}
+                        <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={2}>
+                          {conv.last_message_body ?? 'Tap to open event discussion.'}
+                        </Text>
+                      </Pressable>
+                    </SwipeActionCard>
+                  ))}
+                </>
+              )}
+
+              {archivedEventConvs.length > 0 ? (
+                <View style={{ gap: 10, marginTop: 6 }}>
+                  <Pressable
+                    onPress={() => setShowArchivedEvents((v) => !v)}
+                    style={{
+                      alignSelf: 'flex-start',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: radii.full,
+                      borderWidth: 1,
+                      borderColor: colors.borderSubtle,
+                      backgroundColor: colors.bgSurface,
+                    }}
+                  >
+                    <Archive size={13} color={colors.textMuted} />
+                    <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                      {showArchivedEvents ? 'Hide' : 'Show'} archived ({archivedEventConvs.length})
                     </Text>
                   </Pressable>
-                ))
-              )}
+
+                  {showArchivedEvents
+                    ? archivedEventConvs.map((conv) => (
+                        <SwipeActionCard
+                          key={`archived-${conv.conversation_id}`}
+                          leftAction={{
+                            label: 'Unarchive',
+                            backgroundColor: primitives.cyan900,
+                            textColor: primitives.cyan300,
+                            icon: <ArchiveRestore size={17} color={primitives.cyan300} />,
+                            onPress: () => toggleArchiveEventConv(conv.conversation_id),
+                          }}
+                        >
+                          <Pressable
+                            onPress={() => router.push(`/messages/${conv.conversation_id}`)}
+                            style={[
+                              styles.eventThreadCard,
+                              {
+                                backgroundColor: colors.bgSurface,
+                                borderColor: colors.borderSubtle,
+                                opacity: 0.72,
+                              },
+                            ]}
+                          >
+                            <View style={styles.rowBetween}>
+                              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                                Archived event chat • Swipe right to restore
+                              </Text>
+                              {conv.last_message_at ? (
+                                <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                                  {formatShortDate(conv.last_message_at)}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
+                              {conv.title ?? 'Event thread'}
+                            </Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={2}>
+                              {conv.last_message_body ?? 'Tap to open event discussion.'}
+                            </Text>
+                          </Pressable>
+                        </SwipeActionCard>
+                      ))
+                    : null}
+                </View>
+              ) : null}
             </ScrollView>
           ) : (
-            /* General & Announcements inline feed matching Figma 05.1 */
+            /* Announcements & General inline feed */
             <>
               <ScrollView
                 style={{ flex: 1 }}
@@ -307,27 +555,6 @@ export default function MessagesScreen() {
                 keyboardDismissMode="interactive"
                 automaticallyAdjustKeyboardInsets
               >
-                {/* Pinned Announcement Violet Card (Figma 05.1) */}
-                {channelTab === 'general' && announcementsConv?.last_message_body ? (
-                  <Pressable
-                    onPress={() => setChannelTab('announcements')}
-                    style={[
-                      styles.pinnedCard,
-                      {
-                        backgroundColor: 'rgba(46, 28, 79, 0.85)',
-                        borderColor: primitives.violet500,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '700' }}>
-                      Pinned announcement
-                    </Text>
-                    <Text style={{ color: colors.textPrimary, fontSize: 13, lineHeight: 19 }}>
-                      {announcementsConv.last_message_body}
-                    </Text>
-                  </Pressable>
-                ) : null}
-
                 {/* System Poll Banner (Figma 05.1 teal bar) */}
                 {channelTab === 'general' && openPoll ? (
                   <Pressable
@@ -346,9 +573,15 @@ export default function MessagesScreen() {
                   </Pressable>
                 ) : null}
 
+                {channelTab === 'announcements' && isAdmin && visibleFeedMessages.length > 0 ? (
+                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                    Swipe right to edit or swipe left to delete an announcement.
+                  </Text>
+                ) : null}
+
                 {msgsLoading ? (
                   <ActivityIndicator color={colors.brandSecondary} />
-                ) : feedMessages.length === 0 ? (
+                ) : visibleFeedMessages.length === 0 ? (
                   <View
                     style={[
                       styles.emptyCard,
@@ -361,7 +594,7 @@ export default function MessagesScreen() {
                     </Text>
                   </View>
                 ) : (
-                  feedMessages.map((msg) => {
+                  visibleFeedMessages.map((msg) => {
                     const isMine = msg.sender_id === userId;
                     const senderName = isMine
                       ? 'You'
@@ -372,10 +605,10 @@ export default function MessagesScreen() {
                       hour: '2-digit',
                       minute: '2-digit',
                     });
+                    const canSwipeManageAnnouncement = channelTab === 'announcements' && isAdmin;
 
-                    return (
+                    const card = (
                       <Pressable
-                        key={msg.id}
                         onPress={() =>
                           activeFeedConv
                             ? router.push(`/messages/${activeFeedConv.conversation_id}`)
@@ -402,6 +635,7 @@ export default function MessagesScreen() {
                           }}
                         >
                           {senderName} • {timeStr}
+                          {msg.edited_at ? ' • Edited' : ''}
                         </Text>
                         <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 20 }}>
                           {msg.body}
@@ -412,6 +646,36 @@ export default function MessagesScreen() {
                           </Text>
                         ) : null}
                       </Pressable>
+                    );
+
+                    if (!canSwipeManageAnnouncement) {
+                      return <React.Fragment key={msg.id}>{card}</React.Fragment>;
+                    }
+
+                    return (
+                      <SwipeActionCard
+                        key={msg.id}
+                        leftAction={{
+                          label: 'Edit',
+                          backgroundColor: primitives.cyan900,
+                          textColor: primitives.cyan300,
+                          icon: <Pencil size={16} color={primitives.cyan300} />,
+                          onPress: () => {
+                            setEditingMsg(msg);
+                            setEditDraft(msg.body ?? '');
+                            setEditError(null);
+                          },
+                        }}
+                        rightAction={{
+                          label: 'Delete',
+                          backgroundColor: primitives.coral900,
+                          textColor: primitives.coral400,
+                          icon: <Trash2 size={16} color={primitives.coral400} />,
+                          onPress: () => deleteMutation.mutate(msg.id),
+                        }}
+                      >
+                        {card}
+                      </SwipeActionCard>
                     );
                   })
                 )}
@@ -474,6 +738,88 @@ export default function MessagesScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+
+      {/* Admin Modal: Edit Announcement */}
+      <Modal
+        visible={Boolean(editingMsg)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingMsg(null)}
+      >
+        <ModalBackdrop align="center" onPress={() => setEditingMsg(null)}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              borderRadius: 22,
+              borderWidth: 1,
+              padding: 18,
+              gap: 12,
+              backgroundColor: modalSurfaceColors.background,
+              borderColor: modalSurfaceColors.border,
+            }}
+          >
+            <View style={styles.rowBetween}>
+              <Text style={{ color: primitives.neutral50, fontSize: 17, fontWeight: '800' }}>
+                Edit announcement
+              </Text>
+              <Pressable onPress={() => setEditingMsg(null)} hitSlop={10}>
+                <X size={20} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+
+            {editError ? (
+              <View
+                style={{
+                  backgroundColor: primitives.coral900,
+                  borderColor: primitives.coral500,
+                  borderWidth: 1,
+                  borderRadius: radii.md,
+                  padding: 10,
+                }}
+              >
+                <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '600' }}>
+                  {editError}
+                </Text>
+              </View>
+            ) : null}
+
+            <TextInput
+              value={editDraft}
+              onChangeText={setEditDraft}
+              placeholder="Update announcement..."
+              placeholderTextColor={primitives.neutral400}
+              multiline
+              autoFocus
+              style={{
+                minHeight: 96,
+                borderRadius: radii.md,
+                borderWidth: 1,
+                borderColor: modalSurfaceColors.subtleBorder,
+                backgroundColor: modalSurfaceColors.inputBg,
+                color: primitives.neutral50,
+                padding: 12,
+                fontSize: 14,
+                textAlignVertical: 'top',
+              }}
+            />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button label="Cancel" variant="secondary" onPress={() => setEditingMsg(null)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Save"
+                  variant="primary"
+                  loading={editMutation.isPending}
+                  onPress={() => editMutation.mutate()}
+                />
+              </View>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
     </SafeAreaView>
   );
 }

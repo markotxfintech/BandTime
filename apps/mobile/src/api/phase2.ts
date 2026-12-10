@@ -255,6 +255,54 @@ export async function setEventRsvp(
   return data as EventParticipant;
 }
 
+/**
+ * Syncs band member participants for an existing event (admin/owner only).
+ * Preserves existing participants' RSVP statuses & notes; inserts newly added members
+ * and deletes removed members.
+ */
+export async function setEventParticipants(params: {
+  bandId: string;
+  eventId: string;
+  userIds: string[];
+  invitedBy: string;
+}): Promise<void> {
+  const { data: existing, error: fetchErr } = await supabase
+    .from('event_participants')
+    .select('id, user_id')
+    .eq('event_id', params.eventId)
+    .not('user_id', 'is', null);
+  if (fetchErr) throw fetchErr;
+
+  const existingRows = (existing ?? []) as { id: string; user_id: string }[];
+  const existingSet = new Set(existingRows.map((r) => r.user_id));
+  const nextSet = new Set(params.userIds);
+
+  const toDeleteIds = existingRows
+    .filter((r) => !nextSet.has(r.user_id))
+    .map((r) => r.id);
+  const toInsertUserIds = params.userIds.filter((uid) => !existingSet.has(uid));
+
+  if (toDeleteIds.length > 0) {
+    const { error: delErr } = await supabase
+      .from('event_participants')
+      .delete()
+      .in('id', toDeleteIds);
+    if (delErr) throw delErr;
+  }
+
+  if (toInsertUserIds.length > 0) {
+    const rows = toInsertUserIds.map((uid) => ({
+      band_id: params.bandId,
+      event_id: params.eventId,
+      user_id: uid,
+      rsvp_status: 'no_response' as const,
+      invited_by: params.invitedBy,
+    }));
+    const { error: insErr } = await supabase.from('event_participants').insert(rows);
+    if (insErr) throw insErr;
+  }
+}
+
 export async function createEventProposal(params: {
   bandId: string;
   proposedBy: string;

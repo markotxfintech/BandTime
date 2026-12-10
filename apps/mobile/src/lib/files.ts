@@ -184,3 +184,37 @@ export function sanitizeStorageFileName(fileName: string): string {
     .replace(/_+/g, '_')
     .slice(0, 120) || 'file';
 }
+
+const POLL_FILES_MARKER_RE = /\n?\[\[bandtime_files:([^\]]*)\]\]/g;
+
+export function encodePollAttachments(
+  description: string | undefined,
+  fileIds: string[]
+): string | undefined {
+  const clean = (description ?? '').replace(POLL_FILES_MARKER_RE, '').trim();
+  const uniqueIds = Array.from(new Set(fileIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return clean || undefined;
+  const marker = `[[bandtime_files:${uniqueIds.join(',')}]]`;
+  return clean ? `${clean}\n${marker}` : marker;
+}
+
+export function decodePollAttachments(description: string | null | undefined): {
+  cleanDescription: string | null;
+  fileIds: string[];
+} {
+  if (!description) return { cleanDescription: null, fileIds: [] };
+  const ids: string[] = [];
+  const clean = description
+    .replace(POLL_FILES_MARKER_RE, (_match, raw: string) => {
+      for (const part of raw.split(',')) {
+        const trimmed = part.trim();
+        if (trimmed && !ids.includes(trimmed)) ids.push(trimmed);
+      }
+      return '';
+    })
+    .trim();
+  return {
+    cleanDescription: clean || null,
+    fileIds: ids,
+  };
+}

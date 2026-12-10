@@ -120,6 +120,33 @@ export async function softDeleteMessage(messageId: string): Promise<ChatMessage>
   return data as ChatMessage;
 }
 
+export async function updateMessageBody(messageId: string, body: string): Promise<ChatMessage> {
+  const trimmed = body.trim();
+  if (!trimmed) throw new Error('Message cannot be empty');
+  const { data, error } = await supabase
+    .from('messages')
+    .update({ body: trimmed, edited_at: new Date().toISOString() })
+    .eq('id', messageId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as ChatMessage;
+}
+
+export async function fetchMyLinkedEventIds(
+  userId: string,
+  eventIds: string[]
+): Promise<string[]> {
+  if (eventIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('event_participants')
+    .select('event_id')
+    .eq('user_id', userId)
+    .in('event_id', eventIds);
+  if (error) throw error;
+  return ((data ?? []) as { event_id: string }[]).map((r) => r.event_id);
+}
+
 export async function markConversationRead(
   conversationId: string,
   lastReadMessageId?: string | null

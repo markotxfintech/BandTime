@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { fetchBandPolls } from '@/api/phase2';
+import { fetchBandConversations, fetchNotifications } from '@/api/phase3';
+import { queryKeys } from '@/lib/queryKeys';
 interface FloatingTabBarProps {
   state: {
     index: number;
@@ -24,7 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart3, Calendar, Home, LayoutGrid, MessageCircle } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gradients, primitives, radii } from '@/theme/tokens';
-import { useTheme } from '@/providers/AppProviders';
+import { useBandContext, useTheme } from '@/providers/AppProviders';
 
 const TAB_META: Record<string, { label: string; Icon: typeof Home }> = {
   index: { label: 'Home', Icon: Home },
@@ -44,7 +48,56 @@ export function FloatingTabBar({
   navigation,
 }: FloatingTabBarProps) {
   const { colors } = useTheme();
+  const { user, activeBandId } = useBandContext();
   const insets = useSafeAreaInsets();
+  const userId = user?.id ?? null;
+
+  const { data: notifications = [] } = useQuery({
+    queryKey: userId ? queryKeys.notifications(userId) : ['anon', 'notifications'],
+    queryFn: () => fetchNotifications(userId!, 50),
+    enabled: Boolean(userId),
+    staleTime: 30_000,
+  });
+
+  const { data: conversations = [] } = useQuery({
+    queryKey:
+      userId && activeBandId
+        ? queryKeys.bandConversations(userId, activeBandId)
+        : ['anon', 'conversations'],
+    queryFn: () => fetchBandConversations(activeBandId!),
+    enabled: Boolean(userId && activeBandId),
+    staleTime: 30_000,
+  });
+
+  const { data: bandPolls = [] } = useQuery({
+    queryKey:
+      userId && activeBandId ? queryKeys.bandPolls(userId, activeBandId) : ['anon', 'polls'],
+    queryFn: () => fetchBandPolls(activeBandId!),
+    enabled: Boolean(userId && activeBandId),
+    staleTime: 30_000,
+  });
+
+  const tabHasBadge = useMemo<Record<string, boolean>>(() => {
+    const unreadNotifs = notifications.filter((n) => !n.read_at);
+    const hasNotifMatching = (keywords: string[]) =>
+      unreadNotifs.some((n) => {
+        const haystack = `${n.category ?? ''} ${n.entity_type ?? ''}`.toLowerCase();
+        return keywords.some((kw) => haystack.includes(kw));
+      });
+
+    const hasUnreadMessages =
+      conversations.some((c) => (c.unread_count ?? 0) > 0) ||
+      hasNotifMatching(['message', 'chat', 'announcement']);
+    const hasPollAlert =
+      hasNotifMatching(['poll']) || bandPolls.some((p) => p.status === 'open');
+    const hasCalendarAlert = hasNotifMatching(['event', 'rsvp', 'proposal']);
+
+    return {
+      calendar: hasCalendarAlert,
+      polls: hasPollAlert,
+      messages: hasUnreadMessages,
+    };
+  }, [notifications, conversations, bandPolls]);
 
   return (
     <View
@@ -61,6 +114,7 @@ export function FloatingTabBar({
           const isFocused = state.index === idx;
           const meta = TAB_META[route.name] ?? { label: route.name, Icon: LayoutGrid };
           const IconComponent = meta.Icon;
+          const showDot = Boolean(tabHasBadge[route.name]);
 
           const onPress = () => {
             const event = emitter
@@ -99,7 +153,10 @@ export function FloatingTabBar({
                   end={{ x: 1, y: 1 }}
                   style={styles.activePill}
                 >
-                  <IconComponent size={18} color={primitives.white} />
+                  <View style={styles.iconBadgeWrap}>
+                    <IconComponent size={18} color={primitives.white} />
+                    {showDot ? <View style={styles.notifDotActive} /> : null}
+                  </View>
                   <Text style={styles.activeLabel}>{meta.label}</Text>
                 </LinearGradient>
               </Pressable>
@@ -115,7 +172,12 @@ export function FloatingTabBar({
               accessibilityState={{ selected: false }}
               style={styles.inactiveSlot}
             >
-              <IconComponent size={19} color={colors.textMuted} />
+              <View style={styles.iconBadgeWrap}>
+                <IconComponent size={19} color={colors.textMuted} />
+                {showDot ? (
+                  <View style={[styles.notifDot, { borderColor: colors.bgElevated }]} />
+                ) : null}
+              </View>
             </Pressable>
           );
         })}
@@ -162,5 +224,31 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  iconBadgeWrap: {
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notifDot: {
+    position: 'absolute',
+    top: -3,
+    right: -5,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: primitives.coral500,
+    borderWidth: 1.5,
+  },
+  notifDotActive: {
+    position: 'absolute',
+    top: -3,
+    right: -4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: primitives.coral500,
+    borderWidth: 1.5,
+    borderColor: primitives.white,
   },
 });
