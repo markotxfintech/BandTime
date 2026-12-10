@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -45,6 +46,17 @@ export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (!userId) return;
+    setRefreshing(true);
+    try {
+      await queryClient.refetchQueries({ queryKey: queryKeys.userRoot(userId), type: 'active' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const { startIso, endIso } = useMemo(() => {
     const start = new Date();
@@ -152,7 +164,17 @@ export default function HomeScreen() {
   if (!activeBand) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.brandSecondary}
+              colors={[colors.brandSecondary]}
+            />
+          }
+        >
           {/* Header matching Figma 02.2 */}
           <View style={styles.allHeaderRow}>
             <Text style={[styles.allTitle, { color: colors.textPrimary }]}>All your bands</Text>
@@ -396,7 +418,17 @@ export default function HomeScreen() {
   // =========================================================================
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.brandSecondary}
+            colors={[colors.brandSecondary]}
+          />
+        }
+      >
         <BandSwitcherBar />
 
         {/* Subtle conflict pill banner if cross-band overlap exists */}

@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -59,7 +61,49 @@ export default function MessagesScreen() {
   const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const announcementsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+    });
+    const didShowSub = Keyboard.addListener('keyboardDidShow', () => {
+      announcementsScrollRef.current?.scrollToEnd({ animated: true });
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      didShowSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const handleRefresh = async () => {
+    if (!userId) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetch(),
+        activeBandId && activeFeedConv
+          ? queryClient.refetchQueries({
+              queryKey: queryKeys.conversationThread(
+                userId,
+                activeBandId,
+                activeFeedConv.conversation_id
+              ),
+            })
+          : Promise.resolve(),
+        queryClient.refetchQueries({ queryKey: queryKeys.notifications(userId) }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (!userId) {
@@ -303,9 +347,9 @@ export default function MessagesScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 6 : 0}
+        keyboardVerticalOffset={0}
       >
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingBottom: keyboardVisible ? 8 : 100 }]}>
           {/* Top Back Button + Header matching Figma 05.1: Messages | Band Magenta Pill */}
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
@@ -448,7 +492,17 @@ export default function MessagesScreen() {
             </View>
           ) : channelTab === 'events' ? (
             /* Events discussion thread list (linked members only, newest first, swipe to archive) */
-            <ScrollView contentContainerStyle={styles.feedContent}>
+            <ScrollView
+              contentContainerStyle={styles.feedContent}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={handleRefresh}
+                  tintColor={colors.brandSecondary}
+                  colors={[colors.brandSecondary]}
+                />
+              }
+            >
               {activeEventConvs.length === 0 ? (
                 <View
                   style={[
@@ -618,11 +672,23 @@ export default function MessagesScreen() {
             /* Announcements inline feed (admin-only posts, swipe left for Edit + Delete) */
             <>
               <ScrollView
+                ref={announcementsScrollRef}
                 style={{ flex: 1 }}
                 contentContainerStyle={styles.feedContent}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="interactive"
-                automaticallyAdjustKeyboardInsets
+                onLayout={() => announcementsScrollRef.current?.scrollToEnd({ animated: false })}
+                onContentSizeChange={() =>
+                  announcementsScrollRef.current?.scrollToEnd({ animated: false })
+                }
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    tintColor={colors.brandSecondary}
+                    colors={[colors.brandSecondary]}
+                  />
+                }
               >
                 {channelTab === 'announcements' && isAdmin && visibleFeedMessages.length > 0 ? (
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
@@ -781,6 +847,12 @@ export default function MessagesScreen() {
                   <TextInput
                     value={draftBody}
                     onChangeText={setDraftBody}
+                    onFocus={() =>
+                      setTimeout(
+                        () => announcementsScrollRef.current?.scrollToEnd({ animated: true }),
+                        120
+                      )
+                    }
                     placeholder={
                       channelTab === 'announcements'
                         ? 'Post band announcement...'

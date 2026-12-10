@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,7 +45,24 @@ export default function PollsScreen() {
   const userId = user?.id ?? null;
 
   const [tab, setTab] = useState<FilterTab>('open');
+  const [refreshing, setRefreshing] = useState(false);
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
+
+  const handleRefresh = async () => {
+    if (!userId) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetch(),
+        activeBandId
+          ? queryClient.refetchQueries({ queryKey: queryKeys.bandProposals(userId, activeBandId) })
+          : Promise.resolve(),
+        queryClient.refetchQueries({ queryKey: queryKeys.notifications(userId) }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const {
     data: polls = [],
@@ -139,7 +157,17 @@ export default function PollsScreen() {
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.brandSecondary}
+            colors={[colors.brandSecondary]}
+          />
+        }
+      >
 
         {/* 2-Segment Toggle matching Figma 04.1 (Cyan active pill!) */}
         <View

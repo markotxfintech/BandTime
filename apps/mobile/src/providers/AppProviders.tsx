@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { AppState, useColorScheme } from 'react-native';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { Session, User } from '@supabase/supabase-js';
 import { darkColors, lightColors, type ThemeColors } from '@/theme/tokens';
@@ -12,7 +12,7 @@ import type { BandMembershipSummary, ThemePref } from '@/types/database';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 60_000,
+      staleTime: 15_000,
       retry: 2,
     },
   },
@@ -128,6 +128,103 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
       return preferredValid ?? bands[0]?.band_id ?? null;
     });
   }, [bands, prefs?.active_band_id]);
+
+  // Refetch active queries when returning to foreground
+  useEffect(() => {
+    if (!userId) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(userId) });
+      }
+    });
+    return () => sub.remove();
+  }, [userId]);
+
+  // Live Realtime sync for events, polls, messages & notifications (~1s delivery across band members)
+  useEffect(() => {
+    if (!userId) return;
+
+    const channelName = activeBandId
+      ? `band-live:${activeBandId}:${userId}`
+      : `user-live:${userId}`;
+    let channel = supabase.channel(channelName).on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+        filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) });
+      }
+    );
+
+    if (activeBandId) {
+      channel = channel
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'events',
+            filter: `band_id=eq.${activeBandId}`,
+          },
+          () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.bandEvents(userId, activeBandId) });
+            queryClient.invalidateQueries({ queryKey: queryKeys.unifiedCalendar(userId) });
+            queryClient.invalidateQueries({ queryKey: ['event-detail'] });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'polls',
+            filter: `band_id=eq.${activeBandId}`,
+          },
+          () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.bandPolls(userId, activeBandId) });
+            queryClient.invalidateQueries({ queryKey: queryKeys.unifiedCalendar(userId) });
+            queryClient.invalidateQueries({ queryKey: ['poll-detail'] });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'poll_options',
+            filter: `band_id=eq.${activeBandId}`,
+          },
+          () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.bandPolls(userId, activeBandId) });
+            queryClient.invalidateQueries({ queryKey: ['poll-detail'] });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'messages',
+            filter: `band_id=eq.${activeBandId}`,
+          },
+          () => {
+            queryClient.invalidateQueries({
+              queryKey: queryKeys.bandConversations(userId, activeBandId),
+            });
+          }
+        );
+    }
+
+    channel.subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, activeBandId]);
 
   const selectBand = async (bandId: string | null) => {
     setActiveBandId(bandId);

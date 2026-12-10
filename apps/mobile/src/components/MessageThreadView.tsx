@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Pencil, Pin, PinOff, Reply, Trash2, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
@@ -28,7 +32,7 @@ import {
 } from '@/api/phase3';
 import { queryKeys } from '@/lib/queryKeys';
 import { en } from '@/i18n/en';
-import { primitives, radii, spacing } from '@/theme/tokens';
+import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { ChatMessage, ConversationType } from '@/types/database';
 
 export const MESSAGE_REACTION_EMOJIS = ['👍', '👎', '🔥', '🙏', '🥁', '💰'] as const;
@@ -67,6 +71,35 @@ export function MessageThreadView({
   const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const scrollToLatest = (animated = true) => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated });
+    }, 100);
+  };
+
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => sub.remove();
+  }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refetch();
+      if (userId) {
+        await queryClient.refetchQueries({
+          queryKey: queryKeys.bandConversations(userId, bandId),
+        });
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const {
     data: messages = [],
@@ -154,6 +187,7 @@ export function MessageThreadView({
       setReplyTo(null);
       invalidateThread();
       refetch();
+      scrollToLatest(true);
     },
     onError: (err: Error) => Alert.alert('Could not send message', err.message),
   });
@@ -247,10 +281,21 @@ export function MessageThreadView({
       ) : null}
 
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
         contentContainerStyle={[styles.thread, inTabBar && { paddingHorizontal: 0 }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
+        onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.brandSecondary}
+            colors={[colors.brandSecondary]}
+          />
+        }
       >
         {topBanner}
 
@@ -481,6 +526,7 @@ export function MessageThreadView({
             <TextInput
               value={draft}
               onChangeText={setDraft}
+              onFocus={() => scrollToLatest(true)}
               placeholder={en.messages.composerPlaceholder}
               placeholderTextColor={colors.textMuted}
               multiline
@@ -493,13 +539,30 @@ export function MessageThreadView({
                 },
               ]}
             />
-            <Button
-              label={en.messages.send}
-              variant="gradient"
-              disabled={!draft.trim()}
-              loading={sendMutation.isPending}
+            <Pressable
+              disabled={!draft.trim() || sendMutation.isPending}
               onPress={() => sendMutation.mutate()}
-            />
+              style={styles.sendBtnWrap}
+            >
+              {draft.trim() ? (
+                <LinearGradient
+                  colors={[...gradients.stageNeon]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.sendBtn}
+                >
+                  <Text style={{ color: primitives.white, fontSize: 13, fontWeight: '700' }}>
+                    {sendMutation.isPending ? '...' : en.messages.send}
+                  </Text>
+                </LinearGradient>
+              ) : (
+                <View style={[styles.sendBtn, { backgroundColor: colors.bgInteractive }]}>
+                  <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '700' }}>
+                    {sendMutation.isPending ? '...' : en.messages.send}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
           </View>
         </View>
       ) : (
@@ -623,12 +686,24 @@ const styles = StyleSheet.create({
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   input: {
     flex: 1,
+    minHeight: 44,
     borderWidth: 1,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: 11,
     maxHeight: 100,
     fontSize: 14,
+  },
+  sendBtnWrap: {
+    borderRadius: radii.md,
+    overflow: 'hidden',
+  },
+  sendBtn: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: radii.md,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   readOnlyBar: { padding: spacing.md, borderTopWidth: 1 },
 });

@@ -61,7 +61,7 @@ import {
 import { formatFileDate } from '@/lib/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { supportsEventItinerary } from '@/lib/itinerary';
-import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
+import { formatShortDate, formatTimeRange, toDateKey } from '@/lib/scheduling';
 import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { EquipmentCategory, RsvpStatus } from '@/types/database';
@@ -117,6 +117,11 @@ export default function EventDetailScreen() {
   const myParticipant = data?.participants.find((p) => p.user_id === userId) ?? null;
   const bandMembership = bands.find((b) => b.band_id === data?.event.band_id) ?? null;
   const isAdmin = bandMembership?.role === 'owner' || bandMembership?.role === 'admin';
+  const isPastEvent = useMemo(() => {
+    if (!data?.event.end_at) return false;
+    return toDateKey(new Date(data.event.end_at)) < toDateKey(new Date());
+  }, [data?.event.end_at]);
+  const canEditEvent = isAdmin && !isPastEvent;
 
   // Admin-only band catalogs for linking Setlist / Equipment directly from Event Detail
   const { data: bandSetlists = [] } = useQuery({
@@ -516,7 +521,7 @@ export default function EventDetailScreen() {
               </Text>
             </Pressable>
 
-            {isAdmin && data && data.event.status !== 'cancelled' && data.event.status !== 'completed' ? (
+            {canEditEvent && data && data.event.status !== 'cancelled' && data.event.status !== 'completed' ? (
               <Pressable
                 onPress={() => {
                   const actions: { text: string; style?: 'cancel' | 'destructive' | 'default'; onPress?: () => void }[] = [];
@@ -562,65 +567,107 @@ export default function EventDetailScreen() {
             </View>
           ) : (
             <>
-              {/* 1. Magenta-Bordered Event Header Card (Figma 03.3) */}
+              {/* 1. Event Header Card (Figma 03.3; muted gray when past) */}
               <View
                 style={[
                   styles.card,
                   {
-                    backgroundColor: colors.bgSurface,
-                    borderColor: bandMembership?.band.color_hex ?? colors.brandPrimary,
-                    borderWidth: 1.25,
+                    backgroundColor: isPastEvent ? '#1A1826' : colors.bgSurface,
+                    borderColor: isPastEvent
+                      ? colors.borderSubtle
+                      : bandMembership?.band.color_hex ?? colors.brandPrimary,
+                    borderWidth: isPastEvent ? 1 : 1.25,
+                    opacity: isPastEvent ? 0.72 : 1,
                   },
                 ]}
               >
                 <View style={styles.pillRow}>
-                  <View style={[styles.tagPill, { backgroundColor: primitives.magenta900 }]}>
-                    <Text style={{ color: primitives.magenta300, fontSize: 11, fontWeight: '700' }}>
-                      {bandMembership?.band.name ?? 'Band'}
-                    </Text>
-                  </View>
                   <View
                     style={[
                       styles.tagPill,
-                      {
-                        backgroundColor:
-                          data.event.status === 'confirmed'
-                            ? primitives.emerald900
-                            : data.event.status === 'cancelled'
-                            ? primitives.coral900
-                            : primitives.amber900,
-                        borderColor:
-                          data.event.status === 'confirmed'
-                            ? primitives.emerald500
-                            : data.event.status === 'cancelled'
-                            ? primitives.coral500
-                            : primitives.amber500,
-                        borderWidth: 1,
-                      },
+                      { backgroundColor: isPastEvent ? colors.bgElevated : primitives.magenta900 },
                     ]}
                   >
                     <Text
                       style={{
-                        color:
-                          data.event.status === 'confirmed'
-                            ? primitives.emerald400
-                            : data.event.status === 'cancelled'
-                            ? primitives.coral400
-                            : primitives.amber400,
+                        color: isPastEvent ? colors.textMuted : primitives.magenta300,
                         fontSize: 11,
                         fontWeight: '700',
                       }}
                     >
-                      {data.event.status.charAt(0).toUpperCase() + data.event.status.slice(1)}
+                      {bandMembership?.band.name ?? 'Band'}
                     </Text>
                   </View>
+                  {isPastEvent ? (
+                    <View
+                      style={[
+                        styles.tagPill,
+                        {
+                          backgroundColor: colors.bgElevated,
+                          borderColor: colors.borderSubtle,
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                        Past • Read only
+                      </Text>
+                    </View>
+                  ) : (
+                    <View
+                      style={[
+                        styles.tagPill,
+                        {
+                          backgroundColor:
+                            data.event.status === 'confirmed'
+                              ? primitives.emerald900
+                              : data.event.status === 'cancelled'
+                              ? primitives.coral900
+                              : primitives.amber900,
+                          borderColor:
+                            data.event.status === 'confirmed'
+                              ? primitives.emerald500
+                              : data.event.status === 'cancelled'
+                              ? primitives.coral500
+                              : primitives.amber500,
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            data.event.status === 'confirmed'
+                              ? primitives.emerald400
+                              : data.event.status === 'cancelled'
+                              ? primitives.coral400
+                              : primitives.amber400,
+                          fontSize: 11,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {data.event.status.charAt(0).toUpperCase() + data.event.status.slice(1)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
-                <Text style={[styles.title, { color: colors.textPrimary }]}>
+                <Text
+                  style={[
+                    styles.title,
+                    { color: isPastEvent ? colors.textSecondary : colors.textPrimary },
+                  ]}
+                >
                   {data.event.title}
                 </Text>
 
-                <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
+                <Text
+                  style={{
+                    color: isPastEvent ? colors.textMuted : colors.brandSecondary,
+                    fontSize: 13,
+                    fontWeight: '700',
+                  }}
+                >
                   {formatShortDate(data.event.start_at)} •{' '}
                   {formatTimeRange(data.event.start_at, data.event.end_at)}
                 </Text>
@@ -662,7 +709,37 @@ export default function EventDetailScreen() {
               ) : null}
 
               {/* 2. Your Attendance (RSVP) Card (Figma 03.3) */}
-              {myParticipant &&
+              {isPastEvent ? (
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: '#1A1826',
+                      borderColor: colors.borderSubtle,
+                      opacity: 0.72,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700' }}>
+                    Event ended — read-only
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18 }}>
+                    This date has passed. Event details, attendance, and linked resources can no
+                    longer be modified.
+                    {myParticipant
+                      ? ` Your recorded RSVP: ${
+                          myParticipant.rsvp_status === 'going'
+                            ? 'Going'
+                            : myParticipant.rsvp_status === 'maybe'
+                            ? 'Maybe'
+                            : myParticipant.rsvp_status === 'not_going'
+                            ? 'Not going'
+                            : 'No response'
+                        }.`
+                      : ''}
+                  </Text>
+                </View>
+              ) : myParticipant &&
               (data.event.status === 'confirmed' || data.event.status === 'tentative') ? (
                 <View
                   style={[
@@ -948,10 +1025,20 @@ export default function EventDetailScreen() {
               <View
                 style={[
                   styles.card,
-                  { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                  {
+                    backgroundColor: isPastEvent ? '#1A1826' : colors.bgSurface,
+                    borderColor: colors.borderSubtle,
+                    opacity: isPastEvent ? 0.72 : 1,
+                  },
                 ]}
               >
-                <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
+                <Text
+                  style={{
+                    color: isPastEvent ? colors.textMuted : colors.brandSecondary,
+                    fontSize: 13,
+                    fontWeight: '700',
+                  }}
+                >
                   Linked band resources
                 </Text>
 
@@ -961,14 +1048,14 @@ export default function EventDetailScreen() {
                     onPress={() =>
                       linkedSetlist
                         ? router.push(`/setlists/${linkedSetlist.id}`)
-                        : isAdmin
+                        : canEditEvent
                         ? openSetlistPicker()
                         : router.push('/setlists')
                     }
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
                   >
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
-                      <BandSongIcon size={16} color={primitives.violet400} />
+                      <BandSongIcon size={16} color={isPastEvent ? colors.textMuted : primitives.violet400} />
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Setlist</Text>
                   </Pressable>
@@ -977,7 +1064,7 @@ export default function EventDetailScreen() {
                       <Pressable onPress={() => router.push(`/setlists/${linkedSetlist.id}`)}>
                         <Text
                           style={{
-                            color: colors.textPrimary,
+                            color: isPastEvent ? colors.textSecondary : colors.textPrimary,
                             fontSize: 13,
                             fontWeight: '600',
                           }}
@@ -986,12 +1073,12 @@ export default function EventDetailScreen() {
                           {linkedSetlist.name} →
                         </Text>
                       </Pressable>
-                    ) : !isAdmin ? (
+                    ) : !canEditEvent ? (
                       <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
                         None linked
                       </Text>
                     ) : null}
-                    {isAdmin ? (
+                    {canEditEvent ? (
                       <Pressable
                         onPress={openSetlistPicker}
                         style={[
@@ -1014,25 +1101,28 @@ export default function EventDetailScreen() {
                 <View style={styles.kvRow}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
-                      <BandFileIcon size={16} color={primitives.yellow500} />
+                      <BandFileIcon size={16} color={isPastEvent ? colors.textMuted : primitives.yellow500} />
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Attached files</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text
                       style={{
-                        color: eventFiles.length > 0 ? colors.textPrimary : colors.textMuted,
+                        color:
+                          eventFiles.length > 0 && !isPastEvent
+                            ? colors.textPrimary
+                            : colors.textMuted,
                         fontSize: 13,
                         fontWeight: '600',
                       }}
                     >
                       {eventFiles.length > 0
                         ? `${eventFiles.length} file${eventFiles.length === 1 ? '' : 's'}`
-                        : isAdmin
+                        : canEditEvent
                         ? ''
                         : 'None attached'}
                     </Text>
-                    {isAdmin ? (
+                    {canEditEvent ? (
                       <Pressable
                         onPress={() => setFilePickerOpen(true)}
                         style={[
@@ -1096,28 +1186,37 @@ export default function EventDetailScreen() {
                 <View style={styles.kvRow}>
                   <Pressable
                     onPress={() =>
-                      isAdmin ? openEquipmentPicker() : router.push('/equipment')
+                      canEditEvent ? openEquipmentPicker() : router.push('/equipment')
                     }
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
                   >
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
-                      <BandInstrumentIcon size={16} color={primitives.cyan300} />
+                      <BandInstrumentIcon
+                        size={16}
+                        color={isPastEvent ? colors.textMuted : primitives.cyan300}
+                      />
                     </View>
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment checklist</Text>
                   </Pressable>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     {eventEquipment.length > 0 ? (
-                      <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '600' }}>
+                      <Text
+                        style={{
+                          color: isPastEvent ? colors.textMuted : colors.textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: '600',
+                        }}
+                      >
                         {eventEquipment.filter((e) => e.is_packed).length}/{eventEquipment.length} packed
                       </Text>
-                    ) : !isAdmin ? (
+                    ) : !canEditEvent ? (
                       <Pressable onPress={() => router.push('/equipment')}>
                         <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
                           None linked
                         </Text>
                       </Pressable>
                     ) : null}
-                    {isAdmin ? (
+                    {canEditEvent ? (
                       <Pressable
                         onPress={openEquipmentPicker}
                         style={[
@@ -1141,12 +1240,14 @@ export default function EventDetailScreen() {
                     {eventEquipment.map((eqRow) => (
                       <Pressable
                         key={eqRow.id}
-                        onPress={() =>
+                        disabled={isPastEvent}
+                        onPress={() => {
+                          if (isPastEvent) return;
                           togglePackedMutation.mutate({
                             eqRowId: eqRow.id,
                             isPacked: !eqRow.is_packed,
-                          })
-                        }
+                          });
+                        }}
                         style={{
                           flexDirection: 'row',
                           alignItems: 'center',
@@ -1198,12 +1299,16 @@ export default function EventDetailScreen() {
                         </View>
                         <Text
                           style={{
-                            color: eqRow.is_packed ? primitives.emerald400 : colors.textMuted,
+                            color: isPastEvent
+                              ? colors.textMuted
+                              : eqRow.is_packed
+                              ? primitives.emerald400
+                              : colors.textMuted,
                             fontSize: 11,
                             fontWeight: '700',
                           }}
                         >
-                          {eqRow.is_packed ? 'Packed' : 'Tap to pack'}
+                          {eqRow.is_packed ? 'Packed' : isPastEvent ? 'Not packed' : 'Tap to pack'}
                         </Text>
                       </Pressable>
                     ))}
@@ -1227,14 +1332,24 @@ export default function EventDetailScreen() {
               <View
                 style={[
                   styles.card,
-                  { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                  {
+                    backgroundColor: isPastEvent ? '#1A1826' : colors.bgSurface,
+                    borderColor: colors.borderSubtle,
+                    opacity: isPastEvent ? 0.72 : 1,
+                  },
                 ]}
               >
                 <View style={styles.kvRow}>
-                  <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                  <Text
+                    style={{
+                      color: isPastEvent ? colors.textSecondary : colors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: '700',
+                    }}
+                  >
                     Participants ({goingCount}/{data.participants.length} going)
                   </Text>
-                  {isAdmin ? (
+                  {canEditEvent ? (
                     <Pressable
                       onPress={openMembersPicker}
                       style={[

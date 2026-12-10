@@ -5,6 +5,7 @@ import {
   LayoutAnimation,
   Platform,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -293,6 +294,24 @@ export default function CalendarScreen() {
     return colors.brandPrimary;
   };
 
+  const todayDateKey = useMemo(() => toDateKey(new Date()), []);
+  const [refreshing, setRefreshing] = useState(false);
+  const handleRefresh = async () => {
+    if (!userId) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetch(),
+        queryClient.refetchQueries({ queryKey: queryKeys.userConflicts(userId) }),
+        queryClient.refetchQueries({ queryKey: queryKeys.notifications(userId) }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const isPastItem = (item: UnifiedCalendarItem) =>
+    toDateKey(new Date(item.end_at)) < todayDateKey;
+
   const renderWeekSpanBars = (row: CalendarDayCell[], rowKey: string) => {
     const spans = computeWeekMultiDaySpans(row, visibleItems, 2);
     if (spans.length === 0) return null;
@@ -306,7 +325,8 @@ export default function CalendarScreen() {
         {spans.map((span) => {
           const leftPct = (span.startCol / 7) * 100;
           const widthPct = ((span.endCol - span.startCol + 1) / 7) * 100;
-          const barColor = getItemColor(span.item);
+          const pastSpan = isPastItem(span.item);
+          const barColor = pastSpan ? primitives.neutral600 : getItemColor(span.item);
           return (
             <View
               key={`${rowKey}-span-${span.item.item_id}-${span.lane}`}
@@ -364,7 +384,8 @@ export default function CalendarScreen() {
   }, [selectedDateKey]);
 
   const renderItemCard = (item: UnifiedCalendarItem, showDate: boolean, keyPrefix: string) => {
-    const accent = getItemColor(item);
+    const isPast = isPastItem(item);
+    const accent = isPast ? primitives.neutral600 : getItemColor(item);
     const isBandEvent = item.item_type === 'event';
     const isAccepted = isBandEvent && item.rsvp_status === 'going';
     const isMaybe = isBandEvent && item.rsvp_status === 'maybe';
@@ -379,31 +400,33 @@ export default function CalendarScreen() {
         : item.rsvp_status === 'no_response'
         ? 'Pending'
         : null;
-    const statusText =
-      item.item_type === 'poll_option'
-        ? 'Proposed • Vote open'
-        : item.item_type === 'personal_event'
-        ? 'Private busy block'
-        : `${item.status === 'confirmed' ? 'Confirmed' : 'Tentative'}${
-            rsvpPretty ? ` • ${rsvpPretty}` : ''
-          }`;
-    const statusColor =
-      item.item_type === 'poll_option'
-        ? colors.brandSecondary
-        : item.has_conflict
-        ? primitives.coral400
-        : isRejected
-        ? primitives.coral400
-        : isAccepted
-        ? primitives.emerald400
-        : primitives.amber400;
+    const statusText = isPast
+      ? `Past${rsvpPretty ? ` • ${rsvpPretty}` : ''}`
+      : item.item_type === 'poll_option'
+      ? 'Proposed • Vote open'
+      : item.item_type === 'personal_event'
+      ? 'Private busy block'
+      : `${item.status === 'confirmed' ? 'Confirmed' : 'Tentative'}${
+          rsvpPretty ? ` • ${rsvpPretty}` : ''
+        }`;
+    const statusColor = isPast
+      ? colors.textMuted
+      : item.item_type === 'poll_option'
+      ? colors.brandSecondary
+      : item.has_conflict
+      ? primitives.coral400
+      : isRejected
+      ? primitives.coral400
+      : isAccepted
+      ? primitives.emerald400
+      : primitives.amber400;
 
     const isParticipant = isBandEvent && item.rsvp_status !== null;
 
     return (
       <SwipeCalendarEventCard
         key={`${keyPrefix}-${item.item_type}-${item.item_id}`}
-        enabled={isParticipant}
+        enabled={isParticipant && !isPast}
         onGoing={() => quickRsvpMutation.mutate({ eventId: item.item_id, status: 'going' })}
         onNotComing={() =>
           quickRsvpMutation.mutate({ eventId: item.item_id, status: 'not_going' })
@@ -414,15 +437,17 @@ export default function CalendarScreen() {
           style={[
             styles.eventCard,
             {
-              backgroundColor: isRejected ? '#191626' : colors.bgSurface,
-              borderColor: item.has_conflict
+              backgroundColor: isPast ? '#1A1826' : isRejected ? '#191626' : colors.bgSurface,
+              borderColor: isPast
+                ? colors.borderSubtle
+                : item.has_conflict
                 ? primitives.coral500
                 : isAccepted
                 ? 'rgba(44, 229, 155, 0.45)'
                 : isRejected
                 ? 'rgba(255, 77, 109, 0.35)'
                 : colors.borderSubtle,
-              borderWidth: item.has_conflict ? 1.25 : 1,
+              borderWidth: !isPast && item.has_conflict ? 1.25 : 1,
             },
           ]}
         >
@@ -430,14 +455,26 @@ export default function CalendarScreen() {
             style={[
               styles.eventAccentBar,
               {
-                backgroundColor: isRejected ? primitives.coral500 : accent,
-                opacity: isRejected ? 0.55 : 1,
+                backgroundColor: isPast
+                  ? primitives.neutral600
+                  : isRejected
+                  ? primitives.coral500
+                  : accent,
+                opacity: isPast || isRejected ? 0.5 : 1,
               },
             ]}
           />
-          <View style={{ flex: 1, gap: 3, opacity: isRejected ? 0.72 : 1 }}>
+          <View style={{ flex: 1, gap: 3, opacity: isPast ? 0.58 : isRejected ? 0.72 : 1 }}>
             <View style={styles.eventCardTopRow}>
-              <Text style={{ color: accent, fontSize: 11, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+              <Text
+                style={{
+                  color: isPast ? colors.textMuted : accent,
+                  fontSize: 11,
+                  fontWeight: '700',
+                  flex: 1,
+                }}
+                numberOfLines={1}
+              >
                 {item.band_name ?? (item.item_type === 'personal_event' ? 'Personal' : 'Band')}
               </Text>
               {isBandEvent && (eventFileCounts[item.item_id] ?? 0) > 0 ? (
@@ -449,20 +486,41 @@ export default function CalendarScreen() {
                     paddingHorizontal: 8,
                     paddingVertical: 4,
                     borderRadius: radii.md,
-                    backgroundColor: 'rgba(232, 225, 56, 0.14)',
+                    backgroundColor: isPast ? colors.bgElevated : 'rgba(232, 225, 56, 0.14)',
                     borderWidth: 1,
-                    borderColor: 'rgba(232, 225, 56, 0.4)',
+                    borderColor: isPast ? colors.borderSubtle : 'rgba(232, 225, 56, 0.4)',
                   }}
                 >
-                  <BandFileIcon size={22} color={primitives.yellow500} />
+                  <BandFileIcon size={22} color={isPast ? colors.textMuted : primitives.yellow500} />
                   {(eventFileCounts[item.item_id] ?? 0) > 1 ? (
-                    <Text style={{ color: primitives.yellow500, fontSize: 12, fontWeight: '800' }}>
+                    <Text
+                      style={{
+                        color: isPast ? colors.textMuted : primitives.yellow500,
+                        fontSize: 12,
+                        fontWeight: '800',
+                      }}
+                    >
                       {eventFileCounts[item.item_id]}
                     </Text>
                   ) : null}
                 </View>
               ) : null}
-              {item.has_conflict ? (
+              {isPast ? (
+                <View
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: radii.full,
+                    backgroundColor: colors.bgElevated,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                  }}
+                >
+                  <Text style={{ color: colors.textMuted, fontSize: 10.5, fontWeight: '700' }}>
+                    Past
+                  </Text>
+                </View>
+              ) : item.has_conflict ? (
                 <View style={styles.conflictPill}>
                   <Text style={styles.conflictPillText}>Schedule conflict</Text>
                 </View>
@@ -499,7 +557,7 @@ export default function CalendarScreen() {
             </View>
             <Text
               style={[
-                { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+                { color: isPast ? colors.textMuted : colors.textPrimary, fontSize: 16, fontWeight: '700' },
                 isRejected && { textDecorationLine: 'line-through', color: colors.textMuted },
               ]}
             >
@@ -566,7 +624,17 @@ export default function CalendarScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.brandSecondary}
+            colors={[colors.brandSecondary]}
+          />
+        }
+      >
 
         {/* Segmented Control matching Figma 03.1 & 03.2 (solid Magenta active pill) */}
         <View
@@ -640,6 +708,7 @@ export default function CalendarScreen() {
                           (item) => !isMultiDayCalendarItem(item)
                         );
                         const isSelected = cell.dateKey === selectedDateKey;
+                        const isPastDate = cell.dateKey < todayDateKey;
                         return (
                           <Pressable
                             key={cell.dateKey}
@@ -650,7 +719,11 @@ export default function CalendarScreen() {
                             style={[
                               styles.monthDayCell,
                               isSelected
-                                ? { backgroundColor: primitives.yellow500 }
+                                ? {
+                                    backgroundColor: isPastDate
+                                      ? colors.bgInteractive
+                                      : primitives.yellow500,
+                                  }
                                 : cell.isToday
                                 ? {
                                     backgroundColor: colors.bgElevated,
@@ -663,7 +736,11 @@ export default function CalendarScreen() {
                             <Text
                               style={{
                                 color: isSelected
-                                  ? primitives.neutral950
+                                  ? isPastDate
+                                    ? colors.textSecondary
+                                    : primitives.neutral950
+                                  : isPastDate
+                                  ? primitives.neutral600
                                   : cell.inCurrentMonth
                                   ? colors.textPrimary
                                   : colors.borderStrong,
@@ -680,7 +757,9 @@ export default function CalendarScreen() {
                                   style={[
                                     styles.dot,
                                     {
-                                      backgroundColor: isSelected
+                                      backgroundColor: isPastDate
+                                        ? primitives.neutral600
+                                        : isSelected
                                         ? primitives.neutral950
                                         : getItemColor(item),
                                     },
@@ -724,6 +803,7 @@ export default function CalendarScreen() {
                     (item) => !isMultiDayCalendarItem(item)
                   );
                   const isSelected = cell.dateKey === selectedDateKey;
+                  const isPastDate = cell.dateKey < todayDateKey;
                   return (
                     <Pressable
                       key={cell.dateKey}
@@ -734,7 +814,11 @@ export default function CalendarScreen() {
                       style={[
                         styles.weekPillCell,
                         isSelected
-                          ? { backgroundColor: primitives.yellow500 }
+                          ? {
+                              backgroundColor: isPastDate
+                                ? colors.bgInteractive
+                                : primitives.yellow500,
+                            }
                           : cell.isToday
                           ? {
                               backgroundColor: colors.bgElevated,
@@ -746,7 +830,13 @@ export default function CalendarScreen() {
                     >
                       <Text
                         style={{
-                          color: isSelected ? primitives.neutral950 : colors.textMuted,
+                          color: isSelected
+                            ? isPastDate
+                              ? colors.textSecondary
+                              : primitives.neutral950
+                            : isPastDate
+                            ? primitives.neutral600
+                            : colors.textMuted,
                           fontSize: 11,
                           fontWeight: '600',
                         }}
@@ -755,7 +845,13 @@ export default function CalendarScreen() {
                       </Text>
                       <Text
                         style={{
-                          color: isSelected ? primitives.neutral950 : colors.textPrimary,
+                          color: isSelected
+                            ? isPastDate
+                              ? colors.textSecondary
+                              : primitives.neutral950
+                            : isPastDate
+                            ? primitives.neutral600
+                            : colors.textPrimary,
                           fontSize: 15,
                           fontWeight: '800',
                         }}
@@ -769,7 +865,9 @@ export default function CalendarScreen() {
                             style={[
                               styles.dot,
                               {
-                                backgroundColor: isSelected
+                                backgroundColor: isPastDate
+                                  ? primitives.neutral600
+                                  : isSelected
                                   ? primitives.neutral950
                                   : getItemColor(item),
                               },
