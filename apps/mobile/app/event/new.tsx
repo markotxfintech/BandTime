@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,9 +17,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Calendar as CalendarIcon, Check, Paperclip, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { Button } from '@/components/Button';
 import { DatePickerModal, type OccupiedDateEntry } from '@/components/DatePickerModal';
 import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { fetchBandDirectory } from '@/api/phase1';
 import {
   createBandEvent,
@@ -94,6 +97,9 @@ export default function NewEventScreen() {
   const [selectedSetlistId, setSelectedSetlistId] = useState<string | null>(null);
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
   const [filePickerOpen, setFilePickerOpen] = useState(false);
+  const [conflictConfirmOpts, setConflictConfirmOpts] = useState<{
+    continueToItinerary: boolean;
+  } | null>(null);
 
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
 
@@ -237,8 +243,16 @@ export default function NewEventScreen() {
         }
       }
     }
-    return list.slice(0, 4);
+    return list;
   }, [occupiedDates, startDate, endDate]);
+
+  const handleRequestSubmit = (opts: { continueToItinerary: boolean }) => {
+    if (typedRangeConflicts.length > 0) {
+      setConflictConfirmOpts(opts);
+      return;
+    }
+    mutation.mutate(opts);
+  };
 
   const mutation = useMutation({
     mutationFn: async (opts?: { continueToItinerary?: boolean }) => {
@@ -1141,7 +1155,7 @@ export default function NewEventScreen() {
             {showTouringLogistics ? (
               <View style={{ gap: 10 }}>
                 <Pressable
-                  onPress={() => mutation.mutate({ continueToItinerary: true })}
+                  onPress={() => handleRequestSubmit({ continueToItinerary: true })}
                   disabled={mutation.isPending}
                   style={[styles.emeraldCta, mutation.isPending && { opacity: 0.7 }]}
                 >
@@ -1150,7 +1164,7 @@ export default function NewEventScreen() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => mutation.mutate({ continueToItinerary: false })}
+                  onPress={() => handleRequestSubmit({ continueToItinerary: false })}
                   disabled={mutation.isPending}
                   style={{
                     minHeight: 44,
@@ -1170,7 +1184,7 @@ export default function NewEventScreen() {
               </View>
             ) : (
               <Pressable
-                onPress={() => mutation.mutate({ continueToItinerary: false })}
+                onPress={() => handleRequestSubmit({ continueToItinerary: false })}
                 disabled={mutation.isPending}
                 style={[styles.emeraldCta, mutation.isPending && { opacity: 0.7 }]}
               >
@@ -1218,6 +1232,87 @@ export default function NewEventScreen() {
         onUploadResolved={(res) => inlineUploadMutation.mutate(res)}
         onClose={() => setFilePickerOpen(false)}
       />
+
+      {/* Conflict Warning Confirmation Modal */}
+      <Modal
+        visible={Boolean(conflictConfirmOpts)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConflictConfirmOpts(null)}
+      >
+        <ModalBackdrop align="center" onPress={() => setConflictConfirmOpts(null)}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              borderRadius: 22,
+              borderWidth: 1,
+              padding: 18,
+              gap: 12,
+              backgroundColor: modalSurfaceColors.background,
+              borderColor: primitives.coral500,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={18} color={primitives.coral400} />
+              <Text style={{ color: primitives.coral400, fontSize: 17, fontWeight: '800' }}>
+                Schedule conflict detected
+              </Text>
+            </View>
+            <Text style={{ color: primitives.neutral200, fontSize: 13, lineHeight: 19 }}>
+              This date already has {typedRangeConflicts.length} scheduled{' '}
+              {typedRangeConflicts.length === 1 ? 'event' : 'events'}. Creating it anyway will
+              double-book your band’s schedule.
+            </Text>
+            <ScrollView style={{ maxHeight: 160 }} contentContainerStyle={{ gap: 6 }}>
+              {typedRangeConflicts.map((c, idx) => (
+                <View
+                  key={`${c.dateKey}-${idx}`}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: radii.md,
+                    backgroundColor: modalSurfaceColors.inputBg,
+                    borderWidth: 1,
+                    borderColor: modalSurfaceColors.subtleBorder,
+                  }}
+                >
+                  <Text
+                    style={{ color: primitives.neutral50, fontSize: 13, fontWeight: '700' }}
+                    numberOfLines={1}
+                  >
+                    {c.title}
+                  </Text>
+                  <Text style={{ color: primitives.neutral400, fontSize: 11 }}>
+                    {c.dateKey} • {c.timeLabel}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Change date"
+                  variant="secondary"
+                  onPress={() => setConflictConfirmOpts(null)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Create anyway"
+                  variant="primary"
+                  loading={mutation.isPending}
+                  onPress={() => {
+                    const pending = conflictConfirmOpts;
+                    setConflictConfirmOpts(null);
+                    if (pending) mutation.mutate(pending);
+                  }}
+                />
+              </View>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
     </SafeAreaView>
   );
 }

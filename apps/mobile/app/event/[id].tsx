@@ -1679,22 +1679,20 @@ export default function EventDetailScreen() {
                 </View>
               ) : null}
 
-              {/* Section 2: Individual Equipment (Independent first, then all other items so any single item is selectable) */}
+              {/* Section 2: Independent Equipment (excludes items already belonging to a Gear Group) */}
               <View style={{ gap: 8 }}>
                 <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 }}>
-                  INDIVIDUAL EQUIPMENT ({selectableEquipment.length})
+                  INDEPENDENT EQUIPMENT ({independentEquipment.length})
                 </Text>
-                {selectableEquipment.length === 0 ? (
+                {independentEquipment.length === 0 ? (
                   <Text style={{ color: primitives.neutral400, fontSize: 13, paddingVertical: 8 }}>
-                    No equipment found yet. Add gear under More → Equipment first.
+                    {equipmentGroups.length > 0
+                      ? 'All your equipment is organized into Gear Groups above.'
+                      : 'No equipment found yet. Add gear under More → Equipment first.'}
                   </Text>
                 ) : (
-                  [
-                    ...independentEquipment,
-                    ...selectableEquipment.filter((eq) => groupedEquipmentIdSet.has(eq.id)),
-                  ].map((eq) => {
+                  independentEquipment.map((eq) => {
                     const selected = draftEquipmentIds.includes(eq.id);
-                    const isIndependent = !groupedEquipmentIdSet.has(eq.id);
                     return (
                       <TouchableOpacity
                         key={eq.id}
@@ -1717,7 +1715,6 @@ export default function EventDetailScreen() {
                           </Text>
                           <Text style={{ color: primitives.neutral400, fontSize: 11.5 }}>
                             {eq.category.replace('_', ' ')} • {eq.sourceLabel}
-                            {isIndependent ? ' • Independent' : ' • In group'}
                           </Text>
                         </View>
                         <View

@@ -69,7 +69,7 @@ export default function HomeScreen() {
       userId && activeBandId
         ? [...queryKeys.bandEvents(userId, activeBandId), 'going-upcoming']
         : ['anon', 'events', 'going-upcoming'],
-    queryFn: () => fetchMyGoingUpcomingBandEvents(activeBandId!, userId!, 3),
+    queryFn: () => fetchMyGoingUpcomingBandEvents(activeBandId!, userId!, 20),
     enabled: Boolean(userId && activeBandId),
   });
 
@@ -339,7 +339,7 @@ export default function HomeScreen() {
               </Text>
             </View>
           ) : (
-            crossBandUpcoming.slice(0, 8).map((item) => {
+            crossBandUpcoming.slice(0, 20).map((item) => {
               const barColor =
                 item.item_type === 'personal_event'
                   ? colors.textMuted

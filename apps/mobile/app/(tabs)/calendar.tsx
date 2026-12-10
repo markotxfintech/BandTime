@@ -766,6 +766,22 @@ export default function CalendarScreen() {
                                   ]}
                                 />
                               ))}
+                              {dayItems.length > 3 ? (
+                                <Text
+                                  style={{
+                                    fontSize: 8,
+                                    fontWeight: '800',
+                                    color: isSelected
+                                      ? primitives.neutral950
+                                      : isPastDate
+                                      ? primitives.neutral600
+                                      : colors.textMuted,
+                                    lineHeight: 9,
+                                  }}
+                                >
+                                  +{dayItems.length - 3}
+                                </Text>
+                              ) : null}
                             </View>
                           </Pressable>
                         );
@@ -874,6 +890,22 @@ export default function CalendarScreen() {
                             ]}
                           />
                         ))}
+                        {dayItems.length > 3 ? (
+                          <Text
+                            style={{
+                              fontSize: 8,
+                              fontWeight: '800',
+                              color: isSelected
+                                ? primitives.neutral950
+                                : isPastDate
+                                ? primitives.neutral600
+                                : colors.textMuted,
+                              lineHeight: 9,
+                            }}
+                          >
+                            +{dayItems.length - 3}
+                          </Text>
+                        ) : null}
                       </View>
                     </Pressable>
                   );
