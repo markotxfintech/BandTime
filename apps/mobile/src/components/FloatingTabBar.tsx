@@ -60,7 +60,8 @@ export function FloatingTabBar({
     queryKey: userId ? queryKeys.notifications(userId) : ['anon', 'notifications'],
     queryFn: () => fetchNotifications(userId!, 50),
     enabled: Boolean(userId),
-    staleTime: 30_000,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
   });
 
   const { data: conversations = [] } = useQuery({
@@ -70,7 +71,8 @@ export function FloatingTabBar({
         : ['anon', 'conversations'],
     queryFn: () => fetchBandConversations(activeBandId!),
     enabled: Boolean(userId && activeBandId),
-    staleTime: 30_000,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
   });
 
   const unreadNotifsByTab = useMemo(() => {

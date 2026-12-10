@@ -81,7 +81,8 @@ export function SwipeActionCard({
     enabled: isEnabled,
     disableReanimated: true,
     runOnJS: true,
-    activeOffsetX: [-12, 12],
+    hitSlop: { left: -28 },
+    activeOffsetX: [-14, 14],
     failOffsetY: [-14, 14],
     onActivate: () => {
       baseXRef.current =

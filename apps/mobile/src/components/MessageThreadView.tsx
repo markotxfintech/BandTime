@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pencil, Pin, PinOff, Reply, Trash2, X } from 'lucide-react-native';
@@ -64,6 +65,13 @@ export function MessageThreadView({
   const { colors } = useTheme();
   const { user, bands } = useBandContext();
   const queryClient = useQueryClient();
+  const [isFocused, setIsFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
   const userId = user?.id ?? null;
 
   const [draft, setDraft] = useState('');
@@ -124,9 +132,9 @@ export function MessageThreadView({
     });
   }, [conversationId, bandId, userId, queryClient]);
 
-  // Update high-water read cursor when opening or receiving messages
+  // Update high-water read cursor ONLY when this screen/tab is actually focused!
   useEffect(() => {
-    if (!conversationId || !userId) return;
+    if (!isFocused || !conversationId || !userId) return;
     const latest = messages[messages.length - 1];
     markConversationRead(conversationId, latest?.id ?? null)
       .then(() => {
@@ -135,7 +143,7 @@ export function MessageThreadView({
         });
       })
       .catch(() => {});
-  }, [conversationId, bandId, messages.length, userId, queryClient]);
+  }, [isFocused, conversationId, bandId, messages.length, userId, queryClient]);
 
   const membership = bands.find((b) => b.band_id === bandId) ?? null;
   const isAdmin = membership?.role === 'owner' || membership?.role === 'admin';

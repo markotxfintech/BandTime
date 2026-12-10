@@ -100,6 +100,7 @@ function RootNavigator() {
       <Stack
         screenOptions={{
           headerShown: false,
+          gestureEnabled: true,
           contentStyle: { backgroundColor: colors.bgCanvas },
         }}
       />

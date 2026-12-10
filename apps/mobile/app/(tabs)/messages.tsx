@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Pencil, Trash2, X } from 'lucide-react-native';
 import { useBandContext, useTheme } from '@/providers/AppProviders';
@@ -51,6 +52,13 @@ export default function MessagesScreen() {
   const { colors } = useTheme();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
+  const [isFocused, setIsFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
 
@@ -64,7 +72,35 @@ export default function MessagesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const announcementsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const edgeSwipeStartXRef = useRef(999);
+  const edgeSwipeHandledRef = useRef(false);
   const isAdmin = activeBand?.role === 'owner' || activeBand?.role === 'admin';
+
+  // Allow iOS-style left-edge swipe right to go back from Messages tab as well
+  const edgeBackGesture = usePanGesture({
+    disableReanimated: true,
+    runOnJS: true,
+    activeOffsetX: 24,
+    failOffsetY: [-20, 20],
+    onBegin: (event) => {
+      edgeSwipeStartXRef.current = event.absoluteX;
+      edgeSwipeHandledRef.current = false;
+    },
+    onUpdate: (event) => {
+      if (
+        !edgeSwipeHandledRef.current &&
+        edgeSwipeStartXRef.current <= 32 &&
+        event.translationX > 56
+      ) {
+        edgeSwipeHandledRef.current = true;
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(tabs)');
+        }
+      }
+    },
+  });
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -319,9 +355,9 @@ export default function MessagesScreen() {
     },
   });
 
-  // Mark Announcements read when viewing them so the red notification dot clears immediately
+  // Mark Announcements read ONLY when the Messages tab is focused and Announcements is active
   useEffect(() => {
-    if (channelTab !== 'announcements' || !announcementsConv || !userId || !activeBandId) return;
+    if (!isFocused || channelTab !== 'announcements' || !announcementsConv || !userId || !activeBandId) return;
     const latest = feedMessages[feedMessages.length - 1];
     markConversationRead(announcementsConv.conversation_id, latest?.id ?? null)
       .then(() => {
@@ -330,7 +366,7 @@ export default function MessagesScreen() {
         });
       })
       .catch(() => {});
-  }, [channelTab, announcementsConv?.conversation_id, feedMessages.length, userId, activeBandId, queryClient]);
+  }, [isFocused, channelTab, announcementsConv?.conversation_id, feedMessages.length, userId, activeBandId, queryClient]);
 
   const visibleFeedMessages = useMemo(
     () => feedMessages.filter((m) => !m.deleted_at),
@@ -343,13 +379,14 @@ export default function MessagesScreen() {
     Boolean(activeFeedConv) && (channelTab === 'general' || (channelTab === 'announcements' && isAdmin));
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
+    <GestureDetector gesture={edgeBackGesture}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgCanvas }]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        <View style={[styles.container, { paddingBottom: keyboardVisible ? 8 : 100 }]}>
+        <View style={[styles.container, { paddingBottom: keyboardVisible ? 8 : 76 }]}>
           {/* Top Back Button + Header matching Figma 05.1: Messages | Band Magenta Pill */}
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
@@ -982,6 +1019,7 @@ export default function MessagesScreen() {
         </ModalBackdrop>
       </Modal>
     </SafeAreaView>
+    </GestureDetector>
   );
 }
 
