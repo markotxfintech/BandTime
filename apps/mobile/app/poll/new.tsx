@@ -41,9 +41,7 @@ export default function NewPollScreen() {
   const defaultDay1 = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   const [title, setTitle] = useState('');
-  const [locationName, setLocationName] = useState(
-    activeBand?.band.default_rehearsal_location ?? ''
-  );
+  const [locationName, setLocationName] = useState('');
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
   const [filePickerOpen, setFilePickerOpen] = useState(false);
   const [minAttendance, setMinAttendance] = useState('3');
@@ -232,7 +230,7 @@ export default function NewPollScreen() {
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="e.g. January soundcheck date"
+              placeholder="Add poll title"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -400,7 +398,7 @@ export default function NewPollScreen() {
             <TextInput
               value={locationName}
               onChangeText={setLocationName}
-              placeholder="Studio, venue, or address"
+              placeholder="Add location"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,

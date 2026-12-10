@@ -19,6 +19,7 @@ import { Archive, ArchiveRestore, Pencil, Trash2, X } from 'lucide-react-native'
 import { useBandContext, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
+import { MESSAGE_REACTION_EMOJIS, MessageThreadView } from '@/components/MessageThreadView';
 import { SwipeActionCard } from '@/components/SwipeActionCard';
 import { fetchBandPolls } from '@/api/phase2';
 import {
@@ -26,8 +27,10 @@ import {
   fetchConversationMessages,
   fetchMyLinkedEventIds,
   fetchNotifications,
+  markConversationRead,
   sendMessage,
   softDeleteMessage,
+  toggleMessageReaction,
   updateMessageBody,
 } from '@/api/phase3';
 import {
@@ -244,6 +247,46 @@ export default function MessagesScreen() {
     },
     onError: (err: Error) => Alert.alert('Could not delete announcement', err.message),
   });
+
+  const announcementReactionMutation = useMutation({
+    mutationFn: ({ msg, emoji }: { msg: ChatMessage; emoji: string }) => {
+      const alreadyReacted = (msg.reactions ?? []).some(
+        (r) => r.user_id === userId && r.emoji === emoji
+      );
+      return toggleMessageReaction({
+        bandId: msg.band_id,
+        conversationId: msg.conversation_id,
+        messageId: msg.id,
+        userId: userId!,
+        emoji,
+        alreadyReacted,
+      });
+    },
+    onSuccess: () => {
+      if (userId && activeFeedConv && activeBandId) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.conversationThread(
+            userId,
+            activeBandId,
+            activeFeedConv.conversation_id
+          ),
+        });
+      }
+    },
+  });
+
+  // Mark Announcements read when viewing them so the red notification dot clears immediately
+  useEffect(() => {
+    if (channelTab !== 'announcements' || !announcementsConv || !userId || !activeBandId) return;
+    const latest = feedMessages[feedMessages.length - 1];
+    markConversationRead(announcementsConv.conversation_id, latest?.id ?? null)
+      .then(() => {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.bandConversations(userId, activeBandId),
+        });
+      })
+      .catch(() => {});
+  }, [channelTab, announcementsConv?.conversation_id, feedMessages.length, userId, activeBandId, queryClient]);
 
   const visibleFeedMessages = useMemo(
     () => feedMessages.filter((m) => !m.deleted_at),
@@ -545,18 +588,15 @@ export default function MessagesScreen() {
                 </View>
               ) : null}
             </ScrollView>
-          ) : (
-            /* Announcements & General inline feed */
-            <>
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={styles.feedContent}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="interactive"
-                automaticallyAdjustKeyboardInsets
-              >
-                {/* System Poll Banner (Figma 05.1 teal bar) */}
-                {channelTab === 'general' && openPoll ? (
+          ) : channelTab === 'general' && generalConv && activeBandId ? (
+            /* General discussion: full single-tier chat identical to Event discussion */
+            <MessageThreadView
+              conversationId={generalConv.conversation_id}
+              bandId={activeBandId}
+              conversationType="general"
+              inTabBar
+              topBanner={
+                openPoll ? (
                   <Pressable
                     onPress={() => router.push(`/poll/${openPoll.id}`)}
                     style={[
@@ -571,11 +611,22 @@ export default function MessagesScreen() {
                       System: {openPoll.title} is open → Tap to vote
                     </Text>
                   </Pressable>
-                ) : null}
-
+                ) : null
+              }
+            />
+          ) : (
+            /* Announcements inline feed (admin-only posts, swipe left for Edit + Delete) */
+            <>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={styles.feedContent}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="interactive"
+                automaticallyAdjustKeyboardInsets
+              >
                 {channelTab === 'announcements' && isAdmin && visibleFeedMessages.length > 0 ? (
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    Swipe right to edit or swipe left to delete an announcement.
+                    Swipe left on an announcement to edit or delete.
                   </Text>
                 ) : null}
 
@@ -589,8 +640,7 @@ export default function MessagesScreen() {
                     ]}
                   >
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                      No messages in {channelTab === 'announcements' ? 'Announcements' : 'General'}{' '}
-                      yet. Say hello to {activeBand.band.name}!
+                      No announcements yet.
                     </Text>
                   </View>
                 ) : (
@@ -608,44 +658,81 @@ export default function MessagesScreen() {
                     const canSwipeManageAnnouncement = channelTab === 'announcements' && isAdmin;
 
                     const card = (
-                      <Pressable
-                        onPress={() =>
-                          activeFeedConv
-                            ? router.push(`/messages/${activeFeedConv.conversation_id}`)
-                            : null
-                        }
+                      <View
                         style={[
                           styles.bubbleCard,
-                          isMine
-                            ? {
-                                backgroundColor: 'rgba(71, 26, 50, 0.72)',
-                                borderColor: colors.brandPrimary,
-                              }
-                            : {
-                                backgroundColor: colors.bgSurface,
-                                borderColor: colors.borderSubtle,
-                              },
+                          {
+                            backgroundColor: 'rgba(232, 225, 56, 0.11)',
+                            borderColor: 'rgba(232, 225, 56, 0.5)',
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            gap: 4,
+                          },
                         ]}
                       >
-                        <Text
-                          style={{
-                            color: isMine ? primitives.magenta300 : colors.brandSecondary,
-                            fontSize: 11,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {senderName} • {timeStr}
-                          {msg.edited_at ? ' • Edited' : ''}
-                        </Text>
-                        <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 20 }}>
+                        <View style={styles.rowBetween}>
+                          <Text
+                            style={{
+                              color: primitives.yellow300,
+                              fontSize: 11,
+                              fontWeight: '700',
+                            }}
+                          >
+                            {senderName}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            {msg.edited_at ? (
+                              <View
+                                style={{
+                                  paddingHorizontal: 6,
+                                  paddingVertical: 1,
+                                  borderRadius: radii.full,
+                                  backgroundColor: 'rgba(232, 225, 56, 0.2)',
+                                }}
+                              >
+                                <Text style={{ color: primitives.yellow300, fontSize: 9.5, fontWeight: '700' }}>
+                                  edited
+                                </Text>
+                              </View>
+                            ) : null}
+                            <Text style={{ color: colors.textMuted, fontSize: 10 }}>{timeStr}</Text>
+                          </View>
+                        </View>
+                        <Text style={{ color: colors.textPrimary, fontSize: 13.5, lineHeight: 18 }}>
                           {msg.body}
                         </Text>
-                        {msg.reactions && msg.reactions.length > 0 ? (
-                          <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '700' }}>
-                            Reactions: {msg.reactions.length}
-                          </Text>
-                        ) : null}
-                      </Pressable>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+                          {MESSAGE_REACTION_EMOJIS.map((emoji) => {
+                            const count = (msg.reactions ?? []).filter(
+                              (r) => r.emoji === emoji
+                            ).length;
+                            const active = (msg.reactions ?? []).some(
+                              (r) => r.emoji === emoji && r.user_id === userId
+                            );
+                            return (
+                              <Pressable
+                                key={emoji}
+                                onPress={() => announcementReactionMutation.mutate({ msg, emoji })}
+                                style={{
+                                  paddingHorizontal: 6,
+                                  paddingVertical: 2,
+                                  borderRadius: radii.full,
+                                  backgroundColor: active
+                                    ? 'rgba(232, 225, 56, 0.24)'
+                                    : colors.bgElevated,
+                                  borderWidth: 1,
+                                  borderColor: active ? primitives.yellow300 : 'transparent',
+                                }}
+                              >
+                                <Text style={{ fontSize: 11, color: colors.textPrimary }}>
+                                  {emoji}
+                                  {count > 0 ? ` ${count}` : ''}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
                     );
 
                     if (!canSwipeManageAnnouncement) {
@@ -655,24 +742,26 @@ export default function MessagesScreen() {
                     return (
                       <SwipeActionCard
                         key={msg.id}
-                        leftAction={{
-                          label: 'Edit',
-                          backgroundColor: primitives.cyan900,
-                          textColor: primitives.cyan300,
-                          icon: <Pencil size={16} color={primitives.cyan300} />,
-                          onPress: () => {
-                            setEditingMsg(msg);
-                            setEditDraft(msg.body ?? '');
-                            setEditError(null);
+                        rightActions={[
+                          {
+                            label: 'Edit',
+                            backgroundColor: primitives.cyan900,
+                            textColor: primitives.cyan300,
+                            icon: <Pencil size={15} color={primitives.cyan300} />,
+                            onPress: () => {
+                              setEditingMsg(msg);
+                              setEditDraft(msg.body ?? '');
+                              setEditError(null);
+                            },
                           },
-                        }}
-                        rightAction={{
-                          label: 'Delete',
-                          backgroundColor: primitives.coral900,
-                          textColor: primitives.coral400,
-                          icon: <Trash2 size={16} color={primitives.coral400} />,
-                          onPress: () => deleteMutation.mutate(msg.id),
-                        }}
+                          {
+                            label: 'Delete',
+                            backgroundColor: primitives.coral900,
+                            textColor: primitives.coral400,
+                            icon: <Trash2 size={15} color={primitives.coral400} />,
+                            onPress: () => deleteMutation.mutate(msg.id),
+                          },
+                        ]}
                       >
                         {card}
                       </SwipeActionCard>

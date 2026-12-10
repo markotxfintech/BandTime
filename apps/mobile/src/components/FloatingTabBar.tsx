@@ -1,8 +1,11 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
-import { fetchBandPolls } from '@/api/phase2';
-import { fetchBandConversations, fetchNotifications } from '@/api/phase3';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  fetchBandConversations,
+  fetchNotifications,
+  markNotificationsRead,
+} from '@/api/phase3';
 import { queryKeys } from '@/lib/queryKeys';
 interface FloatingTabBarProps {
   state: {
@@ -49,6 +52,7 @@ export function FloatingTabBar({
 }: FloatingTabBarProps) {
   const { colors } = useTheme();
   const { user, activeBandId } = useBandContext();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const userId = user?.id ?? null;
 
@@ -69,35 +73,49 @@ export function FloatingTabBar({
     staleTime: 30_000,
   });
 
-  const { data: bandPolls = [] } = useQuery({
-    queryKey:
-      userId && activeBandId ? queryKeys.bandPolls(userId, activeBandId) : ['anon', 'polls'],
-    queryFn: () => fetchBandPolls(activeBandId!),
-    enabled: Boolean(userId && activeBandId),
-    staleTime: 30_000,
-  });
-
-  const tabHasBadge = useMemo<Record<string, boolean>>(() => {
-    const unreadNotifs = notifications.filter((n) => !n.read_at);
-    const hasNotifMatching = (keywords: string[]) =>
-      unreadNotifs.some((n) => {
-        const haystack = `${n.category ?? ''} ${n.entity_type ?? ''}`.toLowerCase();
-        return keywords.some((kw) => haystack.includes(kw));
-      });
-
-    const hasUnreadMessages =
-      conversations.some((c) => (c.unread_count ?? 0) > 0) ||
-      hasNotifMatching(['message', 'chat', 'announcement']);
-    const hasPollAlert =
-      hasNotifMatching(['poll']) || bandPolls.some((p) => p.status === 'open');
-    const hasCalendarAlert = hasNotifMatching(['event', 'rsvp', 'proposal']);
+  const unreadNotifsByTab = useMemo(() => {
+    const unread = notifications.filter((n) => !n.read_at);
+    const matchIds = (keywords: string[]) =>
+      unread
+        .filter((n) => {
+          const haystack = `${n.category ?? ''} ${n.entity_type ?? ''}`.toLowerCase();
+          return keywords.some((kw) => haystack.includes(kw));
+        })
+        .map((n) => n.id);
 
     return {
-      calendar: hasCalendarAlert,
-      polls: hasPollAlert,
+      calendar: matchIds(['event', 'rsvp', 'proposal']),
+      polls: matchIds(['poll']),
+      messages: matchIds(['message', 'chat', 'announcement']),
+    };
+  }, [notifications]);
+
+  const tabHasBadge = useMemo<Record<string, boolean>>(() => {
+    const hasUnreadMessages = conversations.some((c) => (c.unread_count ?? 0) > 0);
+    return {
+      calendar: unreadNotifsByTab.calendar.length > 0,
+      polls: unreadNotifsByTab.polls.length > 0,
       messages: hasUnreadMessages,
     };
-  }, [notifications, conversations, bandPolls]);
+  }, [conversations, unreadNotifsByTab]);
+
+  const clearTabNotifications = (routeName: string) => {
+    if (!userId) return;
+    const ids =
+      routeName === 'calendar'
+        ? unreadNotifsByTab.calendar
+        : routeName === 'polls'
+        ? unreadNotifsByTab.polls
+        : routeName === 'messages'
+        ? unreadNotifsByTab.messages
+        : [];
+    if (ids.length === 0) return;
+    void markNotificationsRead(ids)
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) });
+      })
+      .catch(() => {});
+  };
 
   return (
     <View
@@ -117,6 +135,7 @@ export function FloatingTabBar({
           const showDot = Boolean(tabHasBadge[route.name]);
 
           const onPress = () => {
+            clearTabNotifications(route.name);
             const event = emitter
               ? emitter.emit({
                   type: 'tabPress',

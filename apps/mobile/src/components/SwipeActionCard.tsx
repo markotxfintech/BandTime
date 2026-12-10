@@ -1,8 +1,9 @@
 import React, { useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
-const ACTION_WIDTH = 92;
+const SINGLE_ACTION_WIDTH = 86;
+const MULTI_ACTION_UNIT_WIDTH = 72;
 
 export interface SwipeActionConfig {
   label: string;
@@ -16,36 +17,58 @@ interface SwipeActionCardProps {
   enabled?: boolean;
   leftAction?: SwipeActionConfig;
   rightAction?: SwipeActionConfig;
+  leftActions?: SwipeActionConfig[];
+  rightActions?: SwipeActionConfig[];
+  containerStyle?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }
 
 /**
  * Reusable native RNGH v3 swipe-action card for Messages:
- * - Swipe left -> right reveals `leftAction` (e.g. Edit or Unarchive)
- * - Swipe right -> left reveals `rightAction` (e.g. Delete or Archive)
+ * - Swipe left -> right reveals `leftActions` (e.g. Reply + Pin, or Edit / Unarchive)
+ * - Swipe right -> left reveals `rightActions` (e.g. Edit + Delete, or Archive)
  */
 export function SwipeActionCard({
   enabled = true,
   leftAction,
   rightAction,
+  leftActions,
+  rightActions,
+  containerStyle,
   children,
 }: SwipeActionCardProps) {
+  const resolvedLeft = leftActions ?? (leftAction ? [leftAction] : []);
+  const resolvedRight = rightActions ?? (rightAction ? [rightAction] : []);
+
+  const leftWidth =
+    resolvedLeft.length === 0
+      ? 0
+      : resolvedLeft.length === 1
+      ? SINGLE_ACTION_WIDTH
+      : resolvedLeft.length * MULTI_ACTION_UNIT_WIDTH;
+  const rightWidth =
+    resolvedRight.length === 0
+      ? 0
+      : resolvedRight.length === 1
+      ? SINGLE_ACTION_WIDTH
+      : resolvedRight.length * MULTI_ACTION_UNIT_WIDTH;
+
   const translateX = useRef(new Animated.Value(0)).current;
   const openSideRef = useRef<'none' | 'left' | 'right'>('none');
   const baseXRef = useRef(0);
   const lastTxRef = useRef(0);
   const lastVxRef = useRef(0);
 
-  const actionsRef = useRef({ leftAction, rightAction });
-  actionsRef.current = { leftAction, rightAction };
+  const actionsRef = useRef({ resolvedLeft, resolvedRight });
+  actionsRef.current = { resolvedLeft, resolvedRight };
 
-  const hasLeft = Boolean(leftAction);
-  const hasRight = Boolean(rightAction);
+  const hasLeft = resolvedLeft.length > 0;
+  const hasRight = resolvedRight.length > 0;
   const isEnabled = enabled && (hasLeft || hasRight);
 
   const snapTo = (side: 'none' | 'left' | 'right') => {
     openSideRef.current = side;
-    const target = side === 'left' ? ACTION_WIDTH : side === 'right' ? -ACTION_WIDTH : 0;
+    const target = side === 'left' ? leftWidth : side === 'right' ? -rightWidth : 0;
     Animated.spring(translateX, {
       toValue: target,
       useNativeDriver: true,
@@ -63,9 +86,9 @@ export function SwipeActionCard({
     onActivate: () => {
       baseXRef.current =
         openSideRef.current === 'left'
-          ? ACTION_WIDTH
+          ? leftWidth
           : openSideRef.current === 'right'
-          ? -ACTION_WIDTH
+          ? -rightWidth
           : 0;
       lastTxRef.current = 0;
       lastVxRef.current = 0;
@@ -73,18 +96,18 @@ export function SwipeActionCard({
     onUpdate: (event) => {
       lastTxRef.current = event.translationX;
       lastVxRef.current = event.velocityX;
-      const minX = hasRight ? -(ACTION_WIDTH + 16) : 0;
-      const maxX = hasLeft ? ACTION_WIDTH + 16 : 0;
+      const minX = hasRight ? -(rightWidth + 16) : 0;
+      const maxX = hasLeft ? leftWidth + 16 : 0;
       const clamped = Math.max(minX, Math.min(maxX, baseXRef.current + event.translationX));
       translateX.setValue(clamped);
     },
     onFinalize: () => {
       const finalPos = baseXRef.current + lastTxRef.current;
-      if (hasLeft && (finalPos > ACTION_WIDTH * 0.45 || (lastVxRef.current > 450 && finalPos > 10))) {
+      if (hasLeft && (finalPos > leftWidth * 0.4 || (lastVxRef.current > 450 && finalPos > 10))) {
         snapTo('left');
       } else if (
         hasRight &&
-        (finalPos < -ACTION_WIDTH * 0.45 || (lastVxRef.current < -450 && finalPos < -10))
+        (finalPos < -rightWidth * 0.4 || (lastVxRef.current < -450 && finalPos < -10))
       ) {
         snapTo('right');
       } else {
@@ -94,64 +117,70 @@ export function SwipeActionCard({
   });
 
   if (!isEnabled) {
-    return <View>{children}</View>;
+    return <View style={containerStyle}>{children}</View>;
   }
 
-  const leftOpacity = translateX.interpolate({
-    inputRange: [0, 12, ACTION_WIDTH],
-    outputRange: [0, 1, 1],
-    extrapolate: 'clamp',
-  });
+  const leftOpacity = hasLeft
+    ? translateX.interpolate({
+        inputRange: [0, 12, Math.max(24, leftWidth)],
+        outputRange: [0, 1, 1],
+        extrapolate: 'clamp',
+      })
+    : 0;
 
-  const rightOpacity = translateX.interpolate({
-    inputRange: [-ACTION_WIDTH, -12, 0],
-    outputRange: [1, 1, 0],
-    extrapolate: 'clamp',
-  });
+  const rightOpacity = hasRight
+    ? translateX.interpolate({
+        inputRange: [-Math.max(24, rightWidth), -12, 0],
+        outputRange: [1, 1, 0],
+        extrapolate: 'clamp',
+      })
+    : 0;
 
   return (
-    <View style={styles.container}>
-      {leftAction ? (
-        <Animated.View style={[styles.leftTray, { opacity: leftOpacity }]}>
-          <Pressable
-            onPress={() => {
-              snapTo('none');
-              actionsRef.current.leftAction?.onPress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={leftAction.label}
-            style={({ pressed }) => [
-              styles.actionBtn,
-              { backgroundColor: leftAction.backgroundColor, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            {leftAction.icon}
-            <Text style={[styles.actionLabel, { color: leftAction.textColor }]}>
-              {leftAction.label}
-            </Text>
-          </Pressable>
+    <View style={[styles.container, containerStyle]}>
+      {hasLeft ? (
+        <Animated.View style={[styles.leftTray, { width: leftWidth, opacity: leftOpacity }]}>
+          {resolvedLeft.map((action, idx) => (
+            <Pressable
+              key={`${action.label}-${idx}`}
+              onPress={() => {
+                snapTo('none');
+                actionsRef.current.resolvedLeft[idx]?.onPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              style={({ pressed }) => [
+                styles.actionBtn,
+                { backgroundColor: action.backgroundColor, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              {action.icon}
+              <Text style={[styles.actionLabel, { color: action.textColor }]}>{action.label}</Text>
+            </Pressable>
+          ))}
         </Animated.View>
       ) : null}
 
-      {rightAction ? (
-        <Animated.View style={[styles.rightTray, { opacity: rightOpacity }]}>
-          <Pressable
-            onPress={() => {
-              snapTo('none');
-              actionsRef.current.rightAction?.onPress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={rightAction.label}
-            style={({ pressed }) => [
-              styles.actionBtn,
-              { backgroundColor: rightAction.backgroundColor, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            {rightAction.icon}
-            <Text style={[styles.actionLabel, { color: rightAction.textColor }]}>
-              {rightAction.label}
-            </Text>
-          </Pressable>
+      {hasRight ? (
+        <Animated.View style={[styles.rightTray, { width: rightWidth, opacity: rightOpacity }]}>
+          {resolvedRight.map((action, idx) => (
+            <Pressable
+              key={`${action.label}-${idx}`}
+              onPress={() => {
+                snapTo('none');
+                actionsRef.current.resolvedRight[idx]?.onPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              style={({ pressed }) => [
+                styles.actionBtn,
+                { backgroundColor: action.backgroundColor, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              {action.icon}
+              <Text style={[styles.actionLabel, { color: action.textColor }]}>{action.label}</Text>
+            </Pressable>
+          ))}
         </Animated.View>
       ) : null}
 
@@ -173,9 +202,9 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    width: ACTION_WIDTH,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'stretch',
+    gap: 5,
     paddingRight: 6,
   },
   rightTray: {
@@ -183,9 +212,9 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    width: ACTION_WIDTH,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'stretch',
+    gap: 5,
     paddingLeft: 6,
   },
   actionBtn: {
@@ -194,10 +223,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   actionLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     textAlign: 'center',
   },
