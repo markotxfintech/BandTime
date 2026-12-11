@@ -1,6 +1,7 @@
 // BandTime Phase 3 Typed Supabase API Layer
 // Band Messaging Channels, Realtime Thread Subscriptions, Notification Centre & Preferences
 import { supabase } from '@/lib/supabase';
+import { triggerPushDispatch } from '@/lib/pushNotifications';
 import type {
   AppNotification,
   ChatMessage,
@@ -72,6 +73,7 @@ export async function sendMessage(params: {
     .select('*')
     .single();
   if (error) throw error;
+  triggerPushDispatch();
   return data as ChatMessage;
 }
 
@@ -109,6 +111,7 @@ export async function toggleMessagePin(messageId: string, pinned: boolean): Prom
     p_pinned: pinned,
   });
   if (error) throw error;
+  triggerPushDispatch();
   return data as ChatMessage;
 }
 
@@ -117,6 +120,7 @@ export async function softDeleteMessage(messageId: string): Promise<ChatMessage>
     p_message_id: messageId,
   });
   if (error) throw error;
+  triggerPushDispatch();
   return data as ChatMessage;
 }
 
@@ -130,6 +134,7 @@ export async function updateMessageBody(messageId: string, body: string): Promis
     .select('*')
     .single();
   if (error) throw error;
+  triggerPushDispatch();
   return data as ChatMessage;
 }
 

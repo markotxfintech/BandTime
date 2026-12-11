@@ -68,13 +68,23 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: 'Missing Supabase server configuration' }), { status: 500 });
   }
 
-  if (internalSecret && req.headers.get('x-bandtime-secret') !== internalSecret) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
-  }
-
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Authorize either internal cron secret OR a valid signed-in BandTime user JWT
+  const hasSecret = Boolean(internalSecret && req.headers.get('x-bandtime-secret') === internalSecret);
+  if (!hasSecret) {
+    const authHeader = req.headers.get('authorization') ?? '';
+    const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!jwt) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    }
+    const { data: userData, error: authErr } = await admin.auth.getUser(jwt);
+    if (authErr || !userData?.user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    }
+  }
 
   const { data: claimed, error: claimErr } = await admin.rpc('claim_pending_push_deliveries', {
     p_limit: 100,

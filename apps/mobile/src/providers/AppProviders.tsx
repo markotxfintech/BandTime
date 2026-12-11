@@ -6,6 +6,11 @@ import { darkColors, lightColors, type ThemeColors } from '@/theme/tokens';
 import { BandAlertHost } from '@/components/BandAlertHost';
 import { supabase } from '@/lib/supabase';
 import { fetchMyActiveBands, fetchUserPreferences } from '@/api/phase1';
+import { fetchMyUnansweredOpenPolls, fetchUserConflicts } from '@/api/phase2';
+import {
+  registerForPushNotificationsAsync,
+  syncLocalRemindersAsync,
+} from '@/lib/pushNotifications';
 import { purgeAllUserCaches, purgeBandCache, queryKeys } from '@/lib/queryKeys';
 import type { BandMembershipSummary, ThemePref } from '@/types/database';
 
@@ -225,6 +230,45 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
       supabase.removeChannel(channel);
     };
   }, [userId, activeBandId]);
+
+  // Register Expo push token on sign-in
+  useEffect(() => {
+    if (!userId) return;
+    void registerForPushNotificationsAsync(userId).catch((err) => {
+      console.warn('[Push] registration skipped:', err);
+    });
+  }, [userId]);
+
+  // Keep on-device scheduled reminders synced for unanswered polls (every 3h) & conflicts (7d/3d/1d/hourly)
+  const { data: unansweredOpenPolls = [] } = useQuery({
+    queryKey: userId ? [...queryKeys.userRoot(userId), 'unanswered-open-polls'] : ['anon', 'unanswered-polls'],
+    queryFn: () => fetchMyUnansweredOpenPolls(userId!),
+    enabled: Boolean(userId),
+    staleTime: 30_000,
+  });
+
+  const { data: userConflictsForReminders = [] } = useQuery({
+    queryKey: userId ? queryKeys.userConflicts(userId) : ['anon', 'conflicts'],
+    queryFn: () => fetchUserConflicts(userId!),
+    enabled: Boolean(userId),
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    if (!userId) return;
+    void syncLocalRemindersAsync({
+      unansweredPolls: unansweredOpenPolls,
+      conflicts: userConflictsForReminders
+        .filter((c): c is typeof c & { overlap_start_at: string } => Boolean(c.overlap_start_at))
+        .map((c) => ({
+          conflictId: c.id,
+          overlapStartAt: c.overlap_start_at,
+          severity: c.severity,
+        })),
+    }).catch((err) => {
+      console.warn('[Push] reminder sync skipped:', err);
+    });
+  }, [userId, unansweredOpenPolls, userConflictsForReminders]);
 
   const selectBand = async (bandId: string | null) => {
     setActiveBandId(bandId);

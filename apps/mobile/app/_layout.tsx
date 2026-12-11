@@ -2,14 +2,19 @@ import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
+import * as Notifications from 'expo-notifications';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { consumeAuthCallbackUrl } from '@/lib/authRedirect';
 import { getIntroHidden } from '@/lib/introStorage';
+import { resolveAuthorizedNotificationRoute } from '@/lib/notifications';
+import { configureNotificationHandler } from '@/lib/pushNotifications';
 import { AppProviders, useBandContext, useTheme } from '@/providers/AppProviders';
 
+configureNotificationHandler();
+
 function RootNavigator() {
-  const { session, user, authLoading } = useBandContext();
+  const { session, user, bands, authLoading } = useBandContext();
   const { mode, colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
@@ -50,6 +55,24 @@ function RootNavigator() {
       sub.remove();
     };
   }, [router]);
+
+  // Handle tapping a push or scheduled reminder notification -> deep-link safely
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data as
+        | { deepLink?: string | null; bandId?: string | null }
+        | undefined;
+      if (!data?.deepLink) return;
+      const check = resolveAuthorizedNotificationRoute(
+        { band_id: data.bandId ?? null, deep_link: data.deepLink },
+        bands
+      );
+      if (check.allowed && check.route) {
+        router.push(check.route as never);
+      }
+    });
+    return () => sub.remove();
+  }, [bands, router]);
 
   useEffect(() => {
     if (authLoading) return;

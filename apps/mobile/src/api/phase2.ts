@@ -1,6 +1,7 @@
 // BandTime Phase 2 Typed Supabase API Layer
 // Events, RSVP (with Not going notes), Proposals, Polls, Recommendations, Calendar & Conflicts
 import { supabase } from '@/lib/supabase';
+import { triggerPushDispatch } from '@/lib/pushNotifications';
 import type {
   AvailabilityVote,
   BandEvent,
@@ -223,9 +224,11 @@ export async function createBandEvent(params: {
       .select('*')
       .single();
     if (updErr) throw updErr;
+    triggerPushDispatch();
     return updated as BandEvent;
   }
 
+  triggerPushDispatch();
   return created;
 }
 
@@ -300,6 +303,7 @@ export async function setEventParticipants(params: {
     }));
     const { error: insErr } = await supabase.from('event_participants').insert(rows);
     if (insErr) throw insErr;
+    triggerPushDispatch();
   }
 }
 
@@ -535,7 +539,48 @@ export async function publishBandPoll(
     p_required_user_ids: requiredUserIds,
   });
   if (error) throw error;
+  triggerPushDispatch();
   return data as Poll;
+}
+
+/**
+ * Fetches all open polls across the user's bands where the user is an active participant
+ * and has NOT submitted any vote yet (used for 3-hour unanswered poll local reminders).
+ */
+export async function fetchMyUnansweredOpenPolls(userId: string): Promise<
+  Array<{ pollId: string; bandId: string; title: string; bandName: string | null }>
+> {
+  const { data: openPolls, error: pollErr } = await supabase
+    .from('polls')
+    .select('id, band_id, title, band:bands(name)')
+    .eq('status', 'open');
+  if (pollErr) throw pollErr;
+
+  const rows = (openPolls ?? []) as unknown as Array<{
+    id: string;
+    band_id: string;
+    title: string;
+    band: { name: string } | null;
+  }>;
+  if (rows.length === 0) return [];
+
+  const pollIds = rows.map((r) => r.id);
+  const { data: myVotes, error: voteErr } = await supabase
+    .from('poll_votes')
+    .select('poll_id')
+    .eq('user_id', userId)
+    .in('poll_id', pollIds);
+  if (voteErr) throw voteErr;
+
+  const votedPollIds = new Set(((myVotes ?? []) as { poll_id: string }[]).map((v) => v.poll_id));
+  return rows
+    .filter((r) => !votedPollIds.has(r.id))
+    .map((r) => ({
+      pollId: r.id,
+      bandId: r.band_id,
+      title: r.title,
+      bandName: r.band?.name ?? null,
+    }));
 }
 
 export async function submitPollVote(params: {
