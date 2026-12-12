@@ -17,17 +17,17 @@ import {
   profileSchema,
   type InstrumentEntry,
 } from '@/lib/validation';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { BentoCard } from '@/components/BentoCard';
 import { InstrumentPicker } from '@/components/InstrumentPicker';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
-import { en } from '@/i18n/en';
 import { radii, spacing } from '@/theme/tokens';
 
 export default function ProfileSetupScreen() {
   const { colors, mode } = useTheme();
+  const { t, tr } = useI18n();
   const { user } = useBandContext();
   const router = useRouter();
   const lastNameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -109,34 +109,34 @@ export default function ProfileSetupScreen() {
             style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
 
           <View style={styles.headerBlock}>
             <View style={[styles.stepPill, { backgroundColor: colors.brandSecondarySubtle }]}>
               <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                Musician profile
+                {tr('Musician profile', 'Profil muzičara')}
               </Text>
             </View>
             <Text style={[styles.h1, { color: colors.textPrimary }]}>
-              {en.onboarding.profileTitle}
+              {t.onboarding.profileTitle}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
-              {en.onboarding.profileSubtitle}
+              {t.onboarding.profileSubtitle}
             </Text>
           </View>
 
           <BentoCard>
             <View style={styles.row}>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>First name*</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('First name*', 'Ime*')}</Text>
                 <TextInput
                   value={firstName}
                   onChangeText={setFirstName}
                   returnKeyType="next"
                   onSubmitEditing={() => lastNameRef.current?.focus()}
-                  placeholder="First"
+                  placeholder={tr('First', 'Ime')}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
@@ -149,14 +149,14 @@ export default function ProfileSetupScreen() {
                 />
               </View>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Last name*</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Last name*', 'Prezime*')}</Text>
                 <TextInput
                   ref={lastNameRef}
                   value={lastName}
                   onChangeText={setLastName}
                   returnKeyType="next"
                   onSubmitEditing={() => timeZoneRef.current?.focus()}
-                  placeholder="Last"
+                  placeholder={tr('Last', 'Prezime')}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
@@ -172,7 +172,7 @@ export default function ProfileSetupScreen() {
 
             <View style={{ gap: 6 }}>
               <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Time zone* (auto-detected)
+                {tr('Time zone* (auto-detected)', 'Vremenska zona* (automatski)')}
               </Text>
               <TextInput
                 ref={timeZoneRef}
@@ -194,15 +194,15 @@ export default function ProfileSetupScreen() {
           </BentoCard>
 
           <BentoCard>
-            <Text style={[styles.h3, { color: colors.textPrimary }]}>Privacy defaults</Text>
+            <Text style={[styles.h3, { color: colors.textPrimary }]}>{tr('Privacy defaults', 'Podrazumevana privatnost')}</Text>
             <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18 }}>
-              Home address: {en.privacy.homeAddressPrivate} • Phone & email:{' '}
-              {en.privacy.bandAdminsOnly} • Cross-band conflict indicator: Off
+              {tr('Home address:', 'Kućna adresa:')} {t.privacy.homeAddressPrivate} • {tr('Phone & email:', 'Telefon i email:')}{' '}
+              {t.privacy.bandAdminsOnly} • {tr('Cross-band conflict indicator: Off', 'Indikator konflikta: Isključeno')}
             </Text>
           </BentoCard>
 
           <Button
-            label={en.onboarding.saveAndContinue}
+            label={t.onboarding.saveAndContinue}
             variant="gradient"
             loading={saving}
             onPress={handleSave}

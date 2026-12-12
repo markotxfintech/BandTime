@@ -25,7 +25,9 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "BandTime uses your camera so you can photograph passports, IDs, musician licenses, and equipment for your private touring vault.",
         "NSPhotoLibraryUsageDescription": "BandTime accesses your photo library so you can attach stage plots, gear photos, and touring documents.",
-        "NSPhotoLibraryAddUsageDescription": "BandTime saves exported setlists, itineraries, and band files to your photo library when you choose to save them."
+        "NSPhotoLibraryAddUsageDescription": "BandTime saves exported setlists, itineraries, and band files to your photo library when you choose to save them.",
+        "NSCalendarsUsageDescription": "BandTime syncs your accepted band rehearsals and gigs to your Apple Calendar.",
+        "NSCalendarsFullAccessUsageDescription": "BandTime syncs your accepted band rehearsals and gigs to your Apple Calendar."
       }
     },
     "android": {
@@ -39,7 +41,8 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-calendar"
     ],
     "experiments": {
       "typedRoutes": true

@@ -31,7 +31,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BarChart3, Calendar, Home, LayoutGrid, MessageCircle } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gradients, primitives, radii } from '@/theme/tokens';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 
 const TAB_META: Record<string, { label: string; Icon: typeof Home }> = {
   index: { label: 'Home', Icon: Home },
@@ -52,6 +52,7 @@ export function FloatingTabBar({
 }: FloatingTabBarProps) {
   const { colors } = useTheme();
   const { user, activeBandId } = useBandContext();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const userId = user?.id ?? null;
@@ -135,6 +136,18 @@ export function FloatingTabBar({
         {state.routes.map((route, idx) => {
           const isFocused = state.index === idx;
           const meta = TAB_META[route.name] ?? { label: route.name, Icon: LayoutGrid };
+          const tabLabel =
+            route.name === 'index'
+              ? t.tabs.home
+              : route.name === 'calendar'
+              ? t.tabs.calendar
+              : route.name === 'polls'
+              ? t.tabs.polls
+              : route.name === 'messages'
+              ? t.tabs.messages
+              : route.name === 'more'
+              ? t.tabs.more
+              : meta.label;
           const IconComponent = meta.Icon;
           const showDot = Boolean(tabHasBadge[route.name]);
 
@@ -180,7 +193,7 @@ export function FloatingTabBar({
                     <IconComponent size={18} color={primitives.white} />
                     {showDot ? <View style={styles.notifDotActive} /> : null}
                   </View>
-                  <Text style={styles.activeLabel}>{meta.label}</Text>
+                  <Text style={styles.activeLabel}>{tabLabel}</Text>
                 </LinearGradient>
               </Pressable>
             );

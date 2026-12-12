@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Camera,
   Check,
   FileVideo,
   FolderOpen,
@@ -20,7 +21,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { BandFileIcon, BandSongIcon } from '@/components/BandTimeIcons';
-import { useTheme } from '@/providers/AppProviders';
+import { useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import {
   buildIncrementalFileName,
@@ -31,6 +32,7 @@ import {
   formatFileSize,
 } from '@/lib/files';
 import {
+  pickFromCamera,
   pickFromFilesApp,
   pickFromPhotoLibrary,
   type PickedLocalFile,
@@ -105,6 +107,7 @@ export function FilePickerModal({
   onClose,
 }: FilePickerModalProps) {
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const [activeFilter, setActiveFilter] = useState<FilterCategory>('all');
   const [query, setQuery] = useState('');
   const [sourceSheetOpen, setSourceSheetOpen] = useState(false);
@@ -197,6 +200,16 @@ export function FilePickerModal({
     }
   };
 
+  const handlePickFromCamera = async () => {
+    setSourceSheetOpen(false);
+    try {
+      const picked = await pickFromCamera();
+      handlePicked(picked);
+    } catch (err) {
+      setInlineError(err instanceof Error ? err.message : 'Could not open Camera');
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -209,12 +222,12 @@ export function FilePickerModal({
         <View style={[styles.topBar, { borderBottomColor: colors.borderSubtle }]}>
           <Pressable onPress={onClose} hitSlop={10}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
 
           <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '800' }}>
-            Attach files
+            {tr('Attach files', 'Priloži fajlove')}
           </Text>
 
           {canUploadFromPhone && onUploadResolved ? (
@@ -470,6 +483,26 @@ export function FilePickerModal({
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                     JPEG, PNG, HEIC, MOV, MP4
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                onPress={handlePickFromCamera}
+                style={[
+                  styles.sourceOption,
+                  { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle },
+                ]}
+              >
+                <View style={[styles.iconBox, { backgroundColor: primitives.cyan900 }]}>
+                  <Camera size={18} color={primitives.cyan300} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                    Take photo (Camera)
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                    Capture stage plot, gear, or document photo
                   </Text>
                 </View>
               </Pressable>

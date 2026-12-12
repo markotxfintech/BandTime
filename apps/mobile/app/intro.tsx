@@ -28,7 +28,7 @@ import {
   type IntroSlide,
 } from '@/lib/intro';
 import { setIntroHidden } from '@/lib/introStorage';
-import { useBandContext } from '@/providers/AppProviders';
+import { useBandContext, useI18n } from '@/providers/AppProviders';
 import { primitives, radii, spacing } from '@/theme/tokens';
 
 function SlideIcon({ icon, color }: { icon: IntroIconKey; color: string }) {
@@ -53,13 +53,72 @@ export default function AppIntroScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useBandContext();
+  const { language, tr } = useI18n();
   const listRef = useRef<FlatList<IntroSlide>>(null);
+
+  const slides: ReadonlyArray<IntroSlide> =
+    language === 'sr'
+      ? INTRO_SLIDES.map((s) => {
+          if (s.id === 'events') {
+            return {
+              ...s,
+              eyebrow: '01 • RASPORED',
+              headline: 'Događaji i kalendar',
+              body: 'Kreiraj probe, svirke i višednevna putovanja jednim dodirom. Svaki bend ostaje odvojen, dok tvoj lični kalendar privatno upozorava na preklapanja.',
+              actionLabel: 'Napravi događaj',
+            };
+          }
+          if (s.id === 'polls') {
+            return {
+              ...s,
+              eyebrow: '02 • GLASANJE',
+              headline: 'Glasanje za termine',
+              body: 'Zaboravi na beskrajne grupne poruke. Predloži jedan ili više termina, označi obavezne članove i potvrdi pobednički termin jednim dodirom.',
+              actionLabel: 'Otvori glasanja',
+            };
+          }
+          if (s.id === 'setlists') {
+            return {
+              ...s,
+              eyebrow: '03 • REPERTOAR',
+              headline: 'Setliste i pesme',
+              body: 'Čuvaj sve pesme sa tonalitetima, tempom i beleškama. Prevuci za promenu redosleda, prati trajanje i uključi Live Stage režim na svirci.',
+              actionLabel: 'Otvori setliste',
+            };
+          }
+          if (s.id === 'equipment') {
+            return {
+              ...s,
+              eyebrow: '04 • OPREMA I KARNET',
+              headline: 'Oprema i instrumenti',
+              body: 'Prati ličnu i opremu benda sa serijskim brojevima, težinama i vrednostima. Poveži spisak opreme sa svirkom i izvezi ATA karnet.',
+              actionLabel: 'Otvori opremu',
+            };
+          }
+          if (s.id === 'files') {
+            return {
+              ...s,
+              eyebrow: '05 • BIBLIOTEKA',
+              headline: 'Fajlovi i dokumenta',
+              body: 'Čuvaj stejdž plotove, rajdere, slike, audio i video fajlove i priloži ih uz događaje. Lična dokumenta čuvaj bezbedno u svom trezoru.',
+              actionLabel: 'Otvori fajlove',
+            };
+          }
+          return {
+            ...s,
+            eyebrow: '06 • KOMUNIKACIJA',
+            headline: 'Tabla benda i poruke',
+            body: 'Drži zvanična obaveštenja admina, satnice i razgovore o svirkama odvojeno od svakodnevnog ćaskanja da važne vesti nikad ne promaknu.',
+            actionLabel: 'Otvori poruke',
+          };
+        })
+      : INTRO_SLIDES;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [doNotOpenNextTime, setDoNotOpenNextTime] = useState(true);
 
-  const activeSlide = INTRO_SLIDES[currentIndex] ?? INTRO_SLIDES[0]!;
-  const isLastSlide = currentIndex === INTRO_SLIDES.length - 1;
+  const activeSlide = slides[currentIndex] ?? slides[0]!;
+  const isLastSlide = currentIndex === slides.length - 1;
   const isLightBg = activeSlide.inkColor === primitives.neutral950;
 
   const persistPreference = async (forceHide?: boolean) => {
@@ -108,7 +167,7 @@ export default function AppIntroScreen() {
       {/* Full-bleed edge-to-edge paged slides (top notch to bottom home indicator) */}
       <FlatList
         ref={listRef}
-        data={INTRO_SLIDES}
+        data={slides}
         keyExtractor={(item) => item.id}
         horizontal
         pagingEnabled
@@ -180,7 +239,7 @@ export default function AppIntroScreen() {
           hitSlop={12}
           style={[styles.skipBtn, { backgroundColor: activeSlide.chipBg }]}
         >
-          <Text style={[styles.skipText, { color: activeSlide.inkColor }]}>Skip</Text>
+          <Text style={[styles.skipText, { color: activeSlide.inkColor }]}>{tr('Skip', 'Preskoči')}</Text>
         </Pressable>
       </View>
 
@@ -210,7 +269,7 @@ export default function AppIntroScreen() {
               ) : null}
             </View>
             <Text style={[styles.checkboxLabel, { color: activeSlide.inkColor }]}>
-              Do not open next time
+              {tr('Do not open next time', 'Ne otvaraj sledeći put')}
             </Text>
           </Pressable>
         ) : null}

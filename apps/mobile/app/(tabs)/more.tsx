@@ -21,9 +21,8 @@ import {
 } from '@/components/BandTimeIcons';
 import { fetchUserSubscription } from '@/api/billing';
 import { computeSubscriptionAccess } from '@/lib/billing';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BandSwitcherBar } from '@/components/BandSwitcherBar';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 
 interface MenuItemRowProps {
@@ -70,6 +69,7 @@ function MenuItemRow({ icon, iconBg, title, subtitle, badgeText, disabled, onPre
 export default function MoreScreen() {
   const { colors } = useTheme();
   const { user, activeBand, signOut } = useBandContext();
+  const { t, tr } = useI18n();
   const router = useRouter();
 
   const { data: subscription } = useQuery({
@@ -84,7 +84,7 @@ export default function MoreScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <BandSwitcherBar />
 
-        <Text style={[styles.h1, { color: colors.textPrimary }]}>More</Text>
+        <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.tabs.more}</Text>
 
         {/* Band tools card */}
         <View
@@ -94,36 +94,48 @@ export default function MoreScreen() {
           ]}
         >
           <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700', paddingHorizontal: 14, paddingTop: 14 }}>
-            Band tools
+            {tr('Band tools', 'Alati za bend')}
           </Text>
           <MenuItemRow
             icon={<BandSongIcon size={20} color={primitives.magenta300} />}
             iconBg={primitives.magenta900}
-            title={`${en.setlists.title} & ${en.setlists.songsTitle.toLowerCase()}`}
-            subtitle="Medleys, streaming links, PDF & live stage mode"
+            title={`${t.setlists.title} & ${t.setlists.songsTitle.toLowerCase()}`}
+            subtitle={tr(
+              'Medleys, streaming links, PDF & live stage mode',
+              'Medliji, linkovi, PDF i scenski režim'
+            )}
             disabled={!activeBand}
             onPress={() => router.push('/setlists')}
           />
           <MenuItemRow
             icon={<BandInstrumentIcon size={20} color={primitives.cyan300} />}
             iconBg={primitives.cyan900}
-            title={en.equipment.title}
-            subtitle="Personal & band gear, weights, private serials"
+            title={t.equipment.title}
+            subtitle={tr(
+              'Personal & band gear, weights, private serials',
+              'Lična i bend oprema, težine, serijski brojevi'
+            )}
             onPress={() => router.push('/equipment')}
           />
           <MenuItemRow
             icon={<BandFileIcon size={20} color={primitives.yellow500} />}
             iconBg={primitives.yellow900}
-            title="File management"
-            subtitle="Documents, photos, audio & video library"
+            title={tr('File management', 'Fajlovi benda')}
+            subtitle={tr(
+              'Documents, photos, audio & video library',
+              'Dokumenti, fotografije, audio i video biblioteka'
+            )}
             disabled={!activeBand}
             onPress={() => router.push('/files')}
           />
           <MenuItemRow
             icon={<MapPin size={18} color={primitives.yellow300} />}
             iconBg={primitives.yellow900}
-            title={en.studios.title}
-            subtitle="Shared directory of local rehearsal rooms"
+            title={t.studios.title}
+            subtitle={tr(
+              'Shared directory of local rehearsal rooms',
+              'Deljeni imenik studija za probe'
+            )}
             onPress={() => router.push('/studios')}
           />
         </View>
@@ -136,29 +148,35 @@ export default function MoreScreen() {
           ]}
         >
           <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700', paddingHorizontal: 14, paddingTop: 14 }}>
-            Workspace
+            {tr('Workspace', 'Radni prostor')}
           </Text>
           <MenuItemRow
             icon={<BandMemberIcon size={20} color={primitives.violet300} />}
             iconBg={primitives.violet900}
-            title={en.bands.members}
-            subtitle="Roster, roles & 7-day invite links"
+            title={t.bands.members}
+            subtitle={tr('Roster, roles & 7-day invite links', 'Članovi, uloge i pozivnice')}
             disabled={!activeBand}
             onPress={() => router.push('/band/members')}
           />
           <MenuItemRow
             icon={<Settings size={18} color={primitives.cyan300} />}
             iconBg={primitives.cyan900}
-            title="Band settings"
-            subtitle="Band color, time zone & ownership"
+            title={tr('Band settings', 'Podešavanja benda')}
+            subtitle={tr(
+              'Band icon, links, photos, color & ownership',
+              'Ikonica benda, linkovi, slike, boja i vlasništvo'
+            )}
             disabled={!activeBand}
             onPress={() => router.push('/band/settings')}
           />
           <MenuItemRow
             icon={<PlusCircle size={18} color={primitives.emerald400} />}
             iconBg={primitives.emerald900}
-            title={en.onboarding.createBandButton}
-            subtitle="Start a new isolated band workspace"
+            title={t.onboarding.createBandButton}
+            subtitle={tr(
+              'Start a new isolated band workspace',
+              'Pokreni novi prostor za svoj bend'
+            )}
             onPress={() => router.push('/(auth)/create-band')}
           />
         </View>
@@ -171,13 +189,16 @@ export default function MoreScreen() {
           ]}
         >
           <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700', paddingHorizontal: 14, paddingTop: 14 }}>
-            Account & privacy
+            {tr('Account & privacy', 'Nalog i privatnost')}
           </Text>
           <MenuItemRow
             icon={<CreditCard size={18} color={primitives.yellow500} />}
             iconBg="#3D3A17"
-            title="Subscription & Billing"
-            subtitle="14-day free trial • $38/yr or $3.99/mo • All bands"
+            title={tr('Subscription & Billing', 'Pretplata i naplata')}
+            subtitle={tr(
+              '14-day free trial • $38/yr or $3.99/mo • All bands',
+              '14 dana besplatno • $38/god ili $3.99/mes • Svi bendovi'
+            )}
             badgeText={subAccess.badgeText}
             onPress={() =>
               router.push(
@@ -188,29 +209,38 @@ export default function MoreScreen() {
           <MenuItemRow
             icon={<Bell size={18} color={primitives.amber400} />}
             iconBg={primitives.amber900}
-            title={en.notifications.title}
-            subtitle="Band alerts, invitations & reminders"
+            title={t.notifications.title}
+            subtitle={tr(
+              'Band alerts, invitations & reminders',
+              'Obaveštenja benda, pozivnice i podsetnici'
+            )}
             onPress={() => router.push('/notifications')}
           />
           <MenuItemRow
             icon={<BookOpen size={18} color={primitives.cyan300} />}
             iconBg={primitives.cyan900}
-            title="Quick app guide"
-            subtitle="Re-open the 6-screen BandTime intro tour"
+            title={tr('Quick app guide', 'Brzi vodič kroz aplikaciju')}
+            subtitle={tr(
+              'Re-open the 6-screen BandTime intro tour',
+              'Ponovo otvori uvodni vodič kroz BandTime'
+            )}
             onPress={() => router.push('/intro')}
           />
           <MenuItemRow
             icon={<Shield size={18} color={primitives.emerald400} />}
             iconBg={primitives.emerald900}
-            title="Settings and privacy"
-            subtitle="Cross-band privacy, theme & data export"
+            title={t.privacy.title}
+            subtitle={tr(
+              'Profile photo, language, privacy & theme',
+              'Profilna slika, jezik, privatnost i tema'
+            )}
             onPress={() => router.push('/settings/profile')}
           />
         </View>
 
         <Pressable onPress={signOut} style={styles.logoutBtn}>
           <Text style={{ color: primitives.white, fontSize: 15, fontWeight: '800' }}>
-            {en.auth.logout}
+            {t.auth.logout}
           </Text>
         </Pressable>
       </ScrollView>

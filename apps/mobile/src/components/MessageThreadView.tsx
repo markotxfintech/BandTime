@@ -16,7 +16,7 @@ import { useFocusEffect } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pencil, Pin, PinOff, Reply, Trash2, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { SwipeActionCard, type SwipeActionConfig } from '@/components/SwipeActionCard';
@@ -31,12 +31,32 @@ import {
   updateMessageBody,
 } from '@/api/phase3';
 import { queryKeys } from '@/lib/queryKeys';
-import { en } from '@/i18n/en';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { ChatMessage, ConversationType } from '@/types/database';
 
 export const MESSAGE_REACTION_EMOJIS = ['👍', '👎', '🔥', '🙏', '🥁', '💰'] as const;
 const EDIT_WINDOW_MS = 60 * 60 * 1000; // 60 minutes
+
+const SENDER_NAME_PALETTE = [
+  '#56CFE1', // cyan
+  '#F472B6', // pink
+  '#FDE047', // yellow
+  '#C084FC', // violet
+  '#34D399', // emerald
+  '#FBBF24', // amber
+  '#60A5FA', // sky blue
+  '#FB923C', // orange
+] as const;
+
+export function getSenderNameColor(senderId: string | null | undefined, isMine: boolean): string {
+  if (isMine) return primitives.cyan300;
+  if (!senderId) return SENDER_NAME_PALETTE[0];
+  let hash = 0;
+  for (let i = 0; i < senderId.length; i++) {
+    hash = (hash * 31 + senderId.charCodeAt(i)) >>> 0;
+  }
+  return SENDER_NAME_PALETTE[hash % SENDER_NAME_PALETTE.length] ?? SENDER_NAME_PALETTE[0];
+}
 
 export function isWithinEditWindow(createdAt: string, nowMs = Date.now()): boolean {
   const createdMs = new Date(createdAt).getTime();
@@ -63,6 +83,7 @@ export function MessageThreadView({
 }: MessageThreadViewProps) {
   const { colors } = useTheme();
   const { user, bands } = useBandContext();
+  const { t, tr } = useI18n();
   const queryClient = useQueryClient();
   const [isFocused, setIsFocused] = useState(false);
   useFocusEffect(
@@ -78,6 +99,8 @@ export function MessageThreadView({
   const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [reactingMsg, setReactingMsg] = useState<ChatMessage | null>(null);
+  const [customEmoji, setCustomEmoji] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -279,7 +302,7 @@ export function MessageThreadView({
           ]}
         >
           <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '700' }}>
-            {en.messages.pinnedBanner}
+            {t.messages.pinnedBanner}
           </Text>
           <Text numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 12 }}>
             {pinnedMessages[0]?.body}
@@ -308,12 +331,15 @@ export function MessageThreadView({
 
         {messages.length === 0 ? (
           <Text style={{ color: colors.textMuted, textAlign: 'center', marginTop: 24 }}>
-            No messages yet.
+            {tr('No messages yet.', 'Još nema poruka.')}
           </Text>
         ) : (
           <>
             <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-              Swipe right to reply/pin • Swipe left to edit (60m) or delete.
+              {tr(
+                'Long-press to react • Swipe right to reply/pin • Swipe left to edit/delete.',
+                'Drži za reakciju • Prevlačenje udesno: odgovori/zakači • Ulevo: izmeni/obriši.'
+              )}
             </Text>
             {messages.map((msg) => {
               const isMine = msg.sender_id === userId;
@@ -333,7 +359,7 @@ export function MessageThreadView({
               const leftActions: SwipeActionConfig[] = [];
               if (!isDeleted && canPost) {
                 leftActions.push({
-                  label: 'Reply',
+                  label: tr('Reply', 'Odgovori'),
                   backgroundColor: primitives.cyan900,
                   textColor: primitives.cyan300,
                   icon: <Reply size={15} color={primitives.cyan300} />,
@@ -342,7 +368,7 @@ export function MessageThreadView({
               }
               if (!isDeleted && isAdmin) {
                 leftActions.push({
-                  label: msg.is_pinned ? 'Unpin' : 'Pin',
+                  label: msg.is_pinned ? tr('Unpin', 'Otkači') : tr('Pin', 'Zakači'),
                   backgroundColor: primitives.violet900,
                   textColor: primitives.violet300,
                   icon: msg.is_pinned ? (
@@ -359,7 +385,7 @@ export function MessageThreadView({
               const rightActions: SwipeActionConfig[] = [];
               if (canEdit) {
                 rightActions.push({
-                  label: 'Edit',
+                  label: tr('Edit', 'Izmeni'),
                   backgroundColor: primitives.cyan900,
                   textColor: primitives.cyan300,
                   icon: <Pencil size={15} color={primitives.cyan300} />,
@@ -372,13 +398,25 @@ export function MessageThreadView({
               }
               if (canDelete) {
                 rightActions.push({
-                  label: 'Delete',
+                  label: tr('Delete', 'Obriši'),
                   backgroundColor: primitives.coral900,
                   textColor: primitives.coral400,
                   icon: <Trash2 size={15} color={primitives.coral400} />,
                   onPress: () => deleteMutation.mutate(msg.id),
                 });
               }
+
+              // Group only active reactions (count > 0) so bubbles stay clean
+              const groupedReactions = Array.from(
+                (msg.reactions ?? []).reduce((acc, r) => {
+                  const prev = acc.get(r.emoji) ?? { count: 0, active: false };
+                  acc.set(r.emoji, {
+                    count: prev.count + 1,
+                    active: prev.active || r.user_id === userId,
+                  });
+                  return acc;
+                }, new Map<string, { count: number; active: boolean }>())
+              );
 
               return (
                 <SwipeActionCard
@@ -389,10 +427,17 @@ export function MessageThreadView({
                   containerStyle={{
                     alignSelf: isMine ? 'flex-end' : 'flex-start',
                     maxWidth: '86%',
-                    minWidth: '64%',
+                    minWidth: '42%',
                   }}
                 >
-                  <View
+                  <Pressable
+                    onLongPress={() => {
+                      if (!isDeleted) {
+                        setCustomEmoji('');
+                        setReactingMsg(msg);
+                      }
+                    }}
+                    delayLongPress={260}
                     style={[
                       styles.bubble,
                       {
@@ -407,13 +452,13 @@ export function MessageThreadView({
                     <View style={styles.metaRow}>
                       <Text
                         style={{
-                          color: isMine ? primitives.cyan300 : colors.brandSecondary,
+                          color: getSenderNameColor(msg.sender_id, isMine),
                           fontSize: 11,
                           fontWeight: '700',
                         }}
                       >
                         {senderName}
-                        {msg.is_pinned ? ' • Pinned' : ''}
+                        {msg.is_pinned ? ` • ${tr('Pinned', 'Zakačeno')}` : ''}
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         {msg.edited_at && !isDeleted ? (
@@ -426,7 +471,7 @@ export function MessageThreadView({
                             }}
                           >
                             <Text style={{ color: colors.textMuted, fontSize: 9.5, fontWeight: '700' }}>
-                              edited
+                              {tr('edited', 'izmenjeno')}
                             </Text>
                           </View>
                         ) : null}
@@ -452,7 +497,7 @@ export function MessageThreadView({
                           numberOfLines={1}
                           style={{ color: colors.textMuted, fontSize: 11 }}
                         >
-                          Replying to: {parentMsg.deleted_at ? 'Deleted message' : parentMsg.body}
+                          {tr('Replying to:', 'Odgovor na:')} {parentMsg.deleted_at ? t.messages.deletedMessage : parentMsg.body}
                         </Text>
                       </View>
                     ) : null}
@@ -465,43 +510,34 @@ export function MessageThreadView({
                         fontStyle: isDeleted ? 'italic' : 'normal',
                       }}
                     >
-                      {isDeleted ? en.messages.deletedMessage : msg.body ?? ''}
+                      {isDeleted ? t.messages.deletedMessage : msg.body ?? ''}
                     </Text>
 
-                    {!isDeleted ? (
+                    {!isDeleted && groupedReactions.length > 0 ? (
                       <View style={styles.actionsRow}>
-                        {MESSAGE_REACTION_EMOJIS.map((emoji) => {
-                          const count = (msg.reactions ?? []).filter(
-                            (r) => r.emoji === emoji
-                          ).length;
-                          const active = (msg.reactions ?? []).some(
-                            (r) => r.emoji === emoji && r.user_id === userId
-                          );
-                          return (
-                            <Pressable
-                              key={emoji}
-                              onPress={() => reactionMutation.mutate({ msg, emoji })}
-                              style={[
-                                styles.emojiBtn,
-                                {
-                                  backgroundColor: active
-                                    ? colors.brandSecondarySubtle
-                                    : colors.bgElevated,
-                                  borderColor: active ? colors.brandSecondary : 'transparent',
-                                  borderWidth: 1,
-                                },
-                              ]}
-                            >
-                              <Text style={{ fontSize: 11, color: colors.textPrimary }}>
-                                {emoji}
-                                {count > 0 ? ` ${count}` : ''}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
+                        {groupedReactions.map(([emoji, info]) => (
+                          <Pressable
+                            key={emoji}
+                            onPress={() => reactionMutation.mutate({ msg, emoji })}
+                            style={[
+                              styles.emojiBtn,
+                              {
+                                backgroundColor: info.active
+                                  ? colors.brandSecondarySubtle
+                                  : colors.bgElevated,
+                                borderColor: info.active ? colors.brandSecondary : 'transparent',
+                                borderWidth: 1,
+                              },
+                            ]}
+                          >
+                            <Text style={{ fontSize: 11, color: colors.textPrimary }}>
+                              {emoji} {info.count}
+                            </Text>
+                          </Pressable>
+                        ))}
                       </View>
                     ) : null}
-                  </View>
+                  </Pressable>
                 </SwipeActionCard>
               );
             })}
@@ -520,11 +556,11 @@ export function MessageThreadView({
           {replyTo ? (
             <View style={styles.replyBanner}>
               <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 12, flex: 1 }}>
-                Replying to: {replyTo.body}
+                {tr('Replying to:', 'Odgovor na:')} {replyTo.body}
               </Text>
               <Pressable onPress={() => setReplyTo(null)}>
                 <Text style={{ color: colors.statusDanger, fontSize: 12, fontWeight: '700' }}>
-                  Cancel
+                  {tr('Cancel', 'Otkaži')}
                 </Text>
               </Pressable>
             </View>
@@ -534,7 +570,7 @@ export function MessageThreadView({
               value={draft}
               onChangeText={setDraft}
               onFocus={() => scrollToLatest(true)}
-              placeholder={en.messages.composerPlaceholder}
+              placeholder={t.messages.composerPlaceholder}
               placeholderTextColor={colors.textMuted}
               multiline
               style={[
@@ -559,13 +595,13 @@ export function MessageThreadView({
                   style={styles.sendBtn}
                 >
                   <Text style={{ color: primitives.white, fontSize: 13, fontWeight: '700' }}>
-                    {sendMutation.isPending ? '...' : en.messages.send}
+                    {sendMutation.isPending ? '...' : t.messages.send}
                   </Text>
                 </LinearGradient>
               ) : (
                 <View style={[styles.sendBtn, { backgroundColor: colors.bgInteractive }]}>
                   <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '700' }}>
-                    {sendMutation.isPending ? '...' : en.messages.send}
+                    {sendMutation.isPending ? '...' : t.messages.send}
                   </Text>
                 </View>
               )}
@@ -576,11 +612,117 @@ export function MessageThreadView({
         <View style={[styles.readOnlyBar, { borderTopColor: colors.borderSubtle }]}>
           <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'center' }}>
             {conversationType === 'announcements'
-              ? en.messages.announcementsReadOnly
-              : en.messages.systemReadOnly}
+              ? t.messages.announcementsReadOnly
+              : t.messages.systemReadOnly}
           </Text>
         </View>
       )}
+
+      {/* Long-Press Emoji Reaction Picker Modal (quick icons + OS emoji keyboard) */}
+      <Modal
+        visible={Boolean(reactingMsg)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReactingMsg(null)}
+      >
+        <ModalBackdrop align="center" onPress={() => setReactingMsg(null)}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              borderRadius: 22,
+              borderWidth: 1,
+              padding: 16,
+              gap: 12,
+              backgroundColor: modalSurfaceColors.background,
+              borderColor: modalSurfaceColors.border,
+            }}
+          >
+            <View style={styles.metaRow}>
+              <Text style={{ color: primitives.neutral50, fontSize: 15, fontWeight: '800' }}>
+                {tr('React to message', 'Reaguj na poruku')}
+              </Text>
+              <Pressable onPress={() => setReactingMsg(null)} hitSlop={10}>
+                <X size={18} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
+              {MESSAGE_REACTION_EMOJIS.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  onPress={() => {
+                    if (reactingMsg) {
+                      reactionMutation.mutate({ msg: reactingMsg, emoji });
+                    }
+                    setReactingMsg(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: radii.md,
+                    backgroundColor: modalSurfaceColors.inputBg,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <TextInput
+                value={customEmoji}
+                onChangeText={setCustomEmoji}
+                placeholder={tr('Or pick any OS emoji...', 'Ili izaberi bilo koji emoji...')}
+                placeholderTextColor={primitives.neutral400}
+                maxLength={8}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  borderRadius: radii.md,
+                  borderWidth: 1,
+                  borderColor: modalSurfaceColors.subtleBorder,
+                  backgroundColor: modalSurfaceColors.inputBg,
+                  color: primitives.neutral50,
+                  paddingHorizontal: 12,
+                  fontSize: 14,
+                }}
+              />
+              <Pressable
+                disabled={!customEmoji.trim()}
+                onPress={() => {
+                  const chosen = customEmoji.trim();
+                  if (reactingMsg && chosen) {
+                    reactionMutation.mutate({ msg: reactingMsg, emoji: chosen });
+                  }
+                  setCustomEmoji('');
+                  setReactingMsg(null);
+                }}
+                style={{
+                  height: 40,
+                  paddingHorizontal: 14,
+                  borderRadius: radii.md,
+                  backgroundColor: customEmoji.trim()
+                    ? colors.brandPrimary
+                    : colors.bgInteractive,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    color: customEmoji.trim() ? primitives.white : colors.textMuted,
+                    fontSize: 12,
+                    fontWeight: '700',
+                  }}
+                >
+                  Add
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
 
       {/* Edit Message Modal (60-minute window) */}
       <Modal
@@ -686,7 +828,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
-  actionsRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: 4, alignItems: 'center', marginTop: 3 },
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginTop: 3 },
   emojiBtn: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: radii.full },
   composerWrap: { padding: spacing.md, borderTopWidth: 1, gap: spacing.xs },
   replyBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

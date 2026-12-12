@@ -12,6 +12,13 @@ import {
   syncLocalRemindersAsync,
 } from '@/lib/pushNotifications';
 import { purgeAllUserCaches, purgeBandCache, queryKeys } from '@/lib/queryKeys';
+import {
+  getDictionary,
+  getStoredLanguage,
+  setStoredLanguage,
+  type AppLanguage,
+  type CopyDictionary,
+} from '@/i18n';
 import type { BandMembershipSummary, ThemePref } from '@/types/database';
 
 const queryClient = new QueryClient({
@@ -63,12 +70,37 @@ const BandContext = createContext<BandContextValue>({
   signOut: async () => {},
 });
 
+interface I18nContextValue {
+  language: AppLanguage;
+  setLanguage: (lang: AppLanguage) => Promise<void>;
+  t: CopyDictionary;
+  /** Inline translator for screen-specific copy (extensible for future languages) */
+  tr: (enText: string, srText: string) => string;
+}
+
+const I18nContext = createContext<I18nContextValue>({
+  language: 'en',
+  setLanguage: async () => {},
+  t: getDictionary('en'),
+  tr: (enText) => enText,
+});
+
 function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [themePref, setThemePref] = useState<ThemePref>('dark');
+  const [language, setLanguageState] = useState<AppLanguage>('en');
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeBandId, setActiveBandId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getStoredLanguage().then(setLanguageState);
+  }, []);
+
+  const setLanguage = async (lang: AppLanguage) => {
+    setLanguageState(lang);
+    await setStoredLanguage(lang);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -346,13 +378,25 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
     [session, authLoading, bands, bandsLoading, activeBandId, activeBand]
   );
 
+  const i18nValue = useMemo<I18nContextValue>(
+    () => ({
+      language,
+      setLanguage,
+      t: getDictionary(language),
+      tr: (enText: string, srText: string) => (language === 'sr' ? srText : enText),
+    }),
+    [language]
+  );
+
   return (
-    <ThemeContext.Provider value={themeValue}>
-      <BandContext.Provider value={bandValue}>
-        {children}
-        <BandAlertHost />
-      </BandContext.Provider>
-    </ThemeContext.Provider>
+    <I18nContext.Provider value={i18nValue}>
+      <ThemeContext.Provider value={themeValue}>
+        <BandContext.Provider value={bandValue}>
+          {children}
+          <BandAlertHost />
+        </BandContext.Provider>
+      </ThemeContext.Provider>
+    </I18nContext.Provider>
   );
 }
 
@@ -370,4 +414,8 @@ export function useTheme() {
 
 export function useBandContext() {
   return useContext(BandContext);
+}
+
+export function useI18n() {
+  return useContext(I18nContext);
 }

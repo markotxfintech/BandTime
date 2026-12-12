@@ -11,16 +11,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BentoCard } from '@/components/BentoCard';
 import { MessageThreadView } from '@/components/MessageThreadView';
 import { fetchConversationInfo } from '@/api/phase3';
-import { en } from '@/i18n/en';
 import { spacing } from '@/theme/tokens';
 
 export default function ConversationThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user } = useBandContext();
   const router = useRouter();
   const userId = user?.id ?? null;
@@ -40,11 +40,11 @@ export default function ConversationThreadScreen() {
         <View style={[styles.topBar, { borderBottomColor: colors.borderSubtle }]}>
           <Pressable onPress={() => router.back()} hitSlop={10}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '600' }}>
-              ‹ Back
+              ‹ {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
           <Text numberOfLines={1} style={[styles.title, { color: colors.textPrimary }]}>
-            {convInfo?.title ?? en.messages.title}
+            {convInfo?.title ?? t.messages.title}
           </Text>
           <View style={{ width: 40 }} />
         </View>
@@ -57,7 +57,10 @@ export default function ConversationThreadScreen() {
           <View style={styles.pad}>
             <BentoCard>
               <Text style={{ color: colors.statusDanger, fontSize: 14 }}>
-                This conversation is unavailable or you no longer have access.
+                {tr(
+                  'This conversation is unavailable or you no longer have access.',
+                  'Ovaj razgovor nije dostupan ili više nemaš pristup.'
+                )}
               </Text>
             </BentoCard>
           </View>

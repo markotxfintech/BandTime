@@ -67,6 +67,11 @@ export interface Band {
   home_city: string | null;
   home_country: string | null;
   default_rehearsal_location: string | null;
+  instagram_url?: string | null;
+  website_url?: string | null;
+  google_drive_url?: string | null;
+  avatar_url?: string | null;
+  gallery_urls?: string[] | null;
   allow_member_file_uploads?: boolean;
   created_by: string | null;
   deleted_at: string | null;

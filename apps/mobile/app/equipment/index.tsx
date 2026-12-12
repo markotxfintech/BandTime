@@ -23,7 +23,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Camera, Check, Layers, Plus, Share2, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { SwipeSongCard } from '@/components/SwipeSongCard';
 import {
@@ -50,7 +50,6 @@ import {
 import { formatShortDate } from '@/lib/scheduling';
 import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
-import { en } from '@/i18n/en';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { BandEquipmentItem, EquipmentCategory, EquipmentCondition } from '@/types/database';
 
@@ -118,6 +117,7 @@ function parseFlexibleNumber(raw: string): number | null {
 
 export default function EquipmentScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -1246,7 +1246,7 @@ export default function EquipmentScreen() {
             <TextInput
               value={groupName}
               onChangeText={setGroupName}
-              placeholder="e.g. Club bass rig, Acoustic trio setup"
+              placeholder="Add group name"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -1351,7 +1351,7 @@ export default function EquipmentScreen() {
                       fontWeight: '700',
                     }}
                   >
-                    All gigs (reusable)
+                    {tr('All', 'Sve')} gigs (reusable)
                   </Text>
                 </Pressable>
                 {groupBandEvents.map((ev) => {
@@ -1390,7 +1390,7 @@ export default function EquipmentScreen() {
             <TextInput
               value={groupNotes}
               onChangeText={setGroupNotes}
-              placeholder="e.g. Fits in hatchback, bring spare DI box"
+              placeholder="Add notes"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -1445,7 +1445,7 @@ export default function EquipmentScreen() {
                     fontWeight: '700',
                   }}
                 >
-                  All ({groupSelectableGear.length})
+                  {tr('All', 'Sve')} ({groupSelectableGear.length})
                 </Text>
               </Pressable>
               {groupAvailableCategories.map((c) => {
@@ -1902,7 +1902,7 @@ export default function EquipmentScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Title + Primary CTA on the Title row (well below top-right bezel) */}
         <View style={styles.titleActionRow}>
-          <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.equipment.title}</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.equipment.title}</Text>
           <TouchableOpacity
             activeOpacity={0.8}
             hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
@@ -1910,7 +1910,7 @@ export default function EquipmentScreen() {
             style={[styles.addGearPill, { backgroundColor: primitives.cyan400 }]}
           >
             <Text style={{ color: primitives.neutral950, fontSize: 13, fontWeight: '800' }}>
-              {view === 'groups' ? '+ New group' : '+ Add gear'}
+              {view === 'groups' ? `+ ${tr('New group', 'Nova grupa')}` : `+ ${tr('Add gear', 'Dodaj opremu')}`}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1924,9 +1924,9 @@ export default function EquipmentScreen() {
         >
           {(
             [
-              { key: 'personal', label: 'Personal' },
-              { key: 'band', label: 'Band' },
-              { key: 'groups', label: `Groups (${equipmentGroups.length})` },
+              { key: 'personal', label: tr('Personal', 'Lična') },
+              { key: 'band', label: tr('Band', 'Bend') },
+              { key: 'groups', label: `${tr('Groups', 'Grupe')} (${equipmentGroups.length})` },
             ] as const
           ).map((seg) => {
             const active = view === seg.key;
@@ -1969,7 +1969,7 @@ export default function EquipmentScreen() {
                 {summaryStats.currency} {summaryStats.totalVal.toLocaleString()}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Total value{summaryStats.missingVal > 0 ? ` (${summaryStats.missingVal} missing)` : ''}
+                {tr('Total value', 'Ukupna vrednost')}{summaryStats.missingVal > 0 ? ` (${summaryStats.missingVal} ${tr('missing', 'nedostaje')})` : ''}
               </Text>
             </View>
             <View
@@ -1981,7 +1981,7 @@ export default function EquipmentScreen() {
               <Text style={{ color: primitives.yellow500, fontSize: 21, fontWeight: '800' }}>
                 {summaryStats.totalWeight.toFixed(1)} kg
               </Text>
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Total gear weight</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>{tr('Total gear weight', 'Ukupna težina opreme')}</Text>
             </View>
           </View>
         ) : null}
@@ -2013,7 +2013,7 @@ export default function EquipmentScreen() {
                   fontWeight: '700',
                 }}
               >
-                All
+                {tr('All', 'Sve')}
               </Text>
             </Pressable>
             {availableCategories.map((c) => {
@@ -2064,14 +2064,17 @@ export default function EquipmentScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Layers size={18} color={primitives.cyan400} />
                 <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-                  No gear groups yet
+                  {tr('No gear groups yet', 'Još nema grupa opreme')}
                 </Text>
               </View>
               <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                Select multiple items from your equipment list to create reusable rig combos and assign them to a band or upcoming gig.
+                {tr(
+                  'Select multiple items from your equipment list to create reusable rig combos and assign them to a band or upcoming gig.',
+                  'Izaberi više stavki sa spiska opreme da napraviš komplete i povežeš ih sa bendom ili svirkom.'
+                )}
               </Text>
               <Pressable onPress={openNewGroupForm} style={styles.emeraldCta}>
-                <Text style={styles.emeraldCtaText}>+ Create first gear group</Text>
+                <Text style={styles.emeraldCtaText}>+ {tr('Create first gear group', 'Napravi prvu grupu opreme')}</Text>
               </Pressable>
             </View>
           ) : (
@@ -2154,7 +2157,7 @@ export default function EquipmentScreen() {
                       >
                         <Share2 size={12} color={primitives.cyan300} />
                         <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '700' }}>
-                          {exportingPdf ? '...' : 'Export PDF'}
+                          {exportingPdf ? '...' : tr('Export PDF', 'Izvezi PDF')}
                         </Text>
                       </TouchableOpacity>
                     </View>

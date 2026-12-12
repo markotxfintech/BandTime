@@ -25,7 +25,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { BandFileIcon } from '@/components/BandTimeIcons';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { SwipeCalendarEventCard } from '@/components/SwipeCalendarEventCard';
 import {
@@ -47,7 +47,6 @@ import {
   toDateKey,
   type CalendarDayCell,
 } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { RsvpStatus, UnifiedCalendarItem } from '@/types/database';
 
@@ -105,10 +104,34 @@ const STATUS_FILTER_OPTIONS: ReadonlyArray<{
 
 export default function CalendarScreen() {
   const { colors } = useTheme();
+  const { t, tr, language } = useI18n();
   const { user, bands, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
+
+  const shortWeekdays = useMemo(
+    () => (language === 'sr' ? ['P', 'U', 'S', 'Č', 'P', 'S', 'N'] : SHORT_WEEKDAYS),
+    [language]
+  );
+
+  const statusFilterOptions = useMemo(
+    () =>
+      STATUS_FILTER_OPTIONS.map((opt) => ({
+        ...opt,
+        label:
+          opt.key === 'all'
+            ? tr('All', 'Sve')
+            : opt.key === 'going'
+            ? tr('Going', 'Dolazim')
+            : opt.key === 'maybe'
+            ? tr('Maybe', 'Možda')
+            : opt.key === 'not_going'
+            ? tr('Not going', 'Ne dolazim')
+            : tr('Proposals', 'Predlozi'),
+      })),
+    [tr]
+  );
 
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => toDateKey(new Date()));
@@ -207,7 +230,7 @@ export default function CalendarScreen() {
         queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(userId) });
       }
     },
-    onError: (err: Error) => Alert.alert('Could not update attendance', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not update attendance', 'Nije moguće ažurirati dolazak'), err.message),
   });
 
   const visibleItems = useMemo(() => {
@@ -408,10 +431,10 @@ export default function CalendarScreen() {
     } else if (item.item_type === 'poll_option' && item.poll_id) {
       router.push(`/poll/${item.poll_id}`);
     } else if (item.item_type === 'personal_event') {
-      Alert.alert(item.title, 'Private busy period visible only to you.', [
-        { text: 'Close', style: 'cancel' },
+      Alert.alert(item.title, tr('Private busy period visible only to you.', 'Privatno zauzeće vidljivo samo tebi.'), [
+        { text: tr('Close', 'Zatvori'), style: 'cancel' },
         {
-          text: 'Delete busy block',
+          text: tr('Delete busy block', 'Obriši zauzeće'),
           style: 'destructive',
           onPress: () => deletePersonalMutation.mutate(item.item_id),
         },
@@ -436,21 +459,21 @@ export default function CalendarScreen() {
     const isRejected = isBandEvent && item.rsvp_status === 'not_going';
     const rsvpPretty =
       item.rsvp_status === 'going'
-        ? 'Going'
+        ? tr('Going', 'Dolazim')
         : item.rsvp_status === 'not_going'
-        ? 'Not coming'
+        ? tr('Not coming', 'Ne dolazim')
         : item.rsvp_status === 'maybe'
-        ? 'Maybe'
+        ? tr('Maybe', 'Možda')
         : item.rsvp_status === 'no_response'
-        ? 'Pending'
+        ? tr('Pending', 'Na čekanju')
         : null;
     const statusText = isPast
-      ? `Past${rsvpPretty ? ` • ${rsvpPretty}` : ''}`
+      ? `${tr('Past', 'Prošlo')}${rsvpPretty ? ` • ${rsvpPretty}` : ''}`
       : item.item_type === 'poll_option'
-      ? 'Proposed • Vote open'
+      ? tr('Proposed • Vote open', 'Predloženo • Glasanje otvoreno')
       : item.item_type === 'personal_event'
-      ? 'Private busy block'
-      : `${item.status === 'confirmed' ? 'Confirmed' : 'Tentative'}${
+      ? tr('Private busy block', 'Lično zauzeće')
+      : `${item.status === 'confirmed' ? tr('Confirmed', 'Potvrđeno') : tr('Tentative', 'Okvirno')}${
           rsvpPretty ? ` • ${rsvpPretty}` : ''
         }`;
     const statusColor = isPast
@@ -519,7 +542,7 @@ export default function CalendarScreen() {
                 }}
                 numberOfLines={1}
               >
-                {item.band_name ?? (item.item_type === 'personal_event' ? 'Personal' : 'Band')}
+                {item.band_name ?? (item.item_type === 'personal_event' ? tr('Personal', 'Lično') : tr('Band', 'Bend'))}
               </Text>
               {isBandEvent && (eventFileCounts[item.item_id] ?? 0) > 0 ? (
                 <View
@@ -561,26 +584,26 @@ export default function CalendarScreen() {
                   }}
                 >
                   <Text style={{ color: colors.textMuted, fontSize: 10.5, fontWeight: '700' }}>
-                    Past
+                    {tr('Past', 'Prošlo')}
                   </Text>
                 </View>
               ) : item.has_conflict ? (
                 <View style={styles.conflictPill}>
-                  <Text style={styles.conflictPillText}>Schedule conflict</Text>
+                  <Text style={styles.conflictPillText}>{tr('Schedule conflict', 'Konflikt termina')}</Text>
                 </View>
               ) : isAccepted ? (
                 <View style={styles.acceptedPill}>
                   <CheckCircle2 size={13} color={primitives.emerald400} />
-                  <Text style={styles.acceptedPillText}>Going</Text>
+                  <Text style={styles.acceptedPillText}>{tr('Going', 'Dolazim')}</Text>
                 </View>
               ) : isMaybe ? (
                 <View style={styles.maybePill}>
-                  <Text style={styles.maybePillText}>Maybe</Text>
+                  <Text style={styles.maybePillText}>{tr('Maybe', 'Možda')}</Text>
                 </View>
               ) : isRejected ? (
                 <View style={styles.rejectedPill}>
                   <XCircle size={13} color={primitives.coral400} />
-                  <Text style={styles.rejectedPillText}>Not going</Text>
+                  <Text style={styles.rejectedPillText}>{tr('Not going', 'Ne dolazim')}</Text>
                 </View>
               ) : isBandEvent && item.rsvp_status === null ? (
                 <View
@@ -594,7 +617,7 @@ export default function CalendarScreen() {
                   }}
                 >
                   <Text style={{ color: colors.textMuted, fontSize: 10.5, fontWeight: '700' }}>
-                    View only
+                    {tr('View only', 'Samo pregled')}
                   </Text>
                 </View>
               ) : null}
@@ -614,7 +637,7 @@ export default function CalendarScreen() {
             </Text>
             <Text style={{ color: statusColor, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
               {statusText}
-              {item.has_conflict ? ' • Overlap!' : ''}
+              {item.has_conflict ? ` • ${tr('Overlap!', 'Preklapanje!')}` : ''}
             </Text>
           </View>
         </Pressable>
@@ -663,7 +686,7 @@ export default function CalendarScreen() {
           ]}
         >
           <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-            + Busy time
+            + {tr('Busy time', 'Zauzeto')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -689,9 +712,9 @@ export default function CalendarScreen() {
         >
           {(
             [
-              { key: 'all', label: 'All bands' },
-              { key: 'selected_band', label: 'Selected' },
-              { key: 'personal', label: 'Personal' },
+              { key: 'all', label: tr('All bands', 'Svi bendovi') },
+              { key: 'selected_band', label: tr('Selected', 'Izabrani') },
+              { key: 'personal', label: tr('Personal', 'Lično') },
             ] as const
           ).map((seg) => {
             const active = scope === seg.key;
@@ -734,7 +757,7 @@ export default function CalendarScreen() {
             /* 03.2 MONTH GRID */
             <>
               <View style={styles.weekRow}>
-                {SHORT_WEEKDAYS.map((day, idx) => (
+                {shortWeekdays.map((day, idx) => (
                   <View key={`${day}-${idx}`} style={styles.weekdayHeaderCell}>
                     <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
                       {day}
@@ -856,7 +879,7 @@ export default function CalendarScreen() {
                 <View style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: primitives.coral500 }]} />
                   <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
-                    Conflict
+                    {tr('Conflict', 'Konflikt')}
                   </Text>
                 </View>
               </View>
@@ -915,7 +938,7 @@ export default function CalendarScreen() {
                           fontWeight: '600',
                         }}
                       >
-                        {SHORT_WEEKDAYS[idx]}
+                        {shortWeekdays[idx]}
                       </Text>
                       <Text
                         style={{
@@ -981,7 +1004,7 @@ export default function CalendarScreen() {
           >
             <View style={styles.expandLabelRow}>
               <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-                {expandedMonth ? 'Collapse to week' : 'Expand month'}
+                {expandedMonth ? tr('Collapse to week', 'Skupi na nedelju') : tr('Expand month', 'Proširi mesec')}
               </Text>
               {expandedMonth ? (
                 <ChevronUp size={14} color={colors.brandSecondary} />
@@ -994,7 +1017,7 @@ export default function CalendarScreen() {
           </View>
         </GestureDetector>
 
-        {/* Primary "+ New event" / "+ Propose date" button below Calendar */}
+        {/* Primary "+ New event" / "+ Propose date" button below Calendar (Yellow; red reserved for conflicts) */}
         <View style={styles.actionRow}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -1004,13 +1027,13 @@ export default function CalendarScreen() {
             style={[
               styles.actionBtn,
               {
-                backgroundColor: primitives.magenta900,
-                borderColor: 'rgba(233, 96, 155, 0.55)',
+                backgroundColor: primitives.yellow500,
+                borderColor: primitives.yellow500,
               },
             ]}
           >
-            <Text style={{ color: primitives.magenta300, fontSize: 13, fontWeight: '700' }}>
-              + {isAdmin ? 'New event' : 'Propose date'}
+            <Text style={{ color: primitives.neutral950, fontSize: 13.5, fontWeight: '800' }}>
+              + {isAdmin ? tr('New event', 'Novi događaj') : tr('Propose date', 'Predloži termin')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1021,7 +1044,7 @@ export default function CalendarScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
         >
-          {STATUS_FILTER_OPTIONS.map((opt) => {
+          {statusFilterOptions.map((opt) => {
             const active = statusFilter === opt.key;
             return (
               <Pressable
@@ -1061,8 +1084,8 @@ export default function CalendarScreen() {
             ]}
           >
             <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '700' }}>
-              High conflict: {conflicts.length} overlapping event{conflicts.length === 1 ? '' : 's'}{' '}
-              (private to you)
+              {tr('High conflict:', 'Visok konflikt:')} {conflicts.length}{' '}
+              {tr(`overlapping event${conflicts.length === 1 ? '' : 's'} (private to you)`, 'događaja u preklapanju (samo za tebe)')}
             </Text>
             {conflictDateKeys.length > 0 ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
@@ -1087,8 +1110,10 @@ export default function CalendarScreen() {
               </View>
             ) : null}
             <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 4 }}>
-              Tap a date above to jump to it. Swipe right to accept one event (auto-rejects
-              overlaps), or swipe left to reject individually.
+              {tr(
+                'Tap a date above to jump to it. Swipe right to accept one event (auto-rejects overlaps), or swipe left to reject individually.',
+                'Dodirni datum iznad za prelazak. Prevuci udesno da prihvatiš događaj (automatski odbija preklapanja), ili ulevo da odbiješ pojedinačno.'
+              )}
             </Text>
           </View>
         ) : null}
@@ -1096,8 +1121,8 @@ export default function CalendarScreen() {
         {/* Selected Day Header */}
         <View style={styles.sectionHeaderRow}>
           <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-            {selectedDateDisplay} • {selectedDayItems.length} event
-            {selectedDayItems.length === 1 ? '' : 's'}
+            {selectedDateDisplay} • {selectedDayItems.length}{' '}
+            {tr(`event${selectedDayItems.length === 1 ? '' : 's'}`, selectedDayItems.length === 1 ? 'događaj' : 'događaja')}
           </Text>
         </View>
 
@@ -1111,9 +1136,9 @@ export default function CalendarScreen() {
             ]}
           >
             <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-              Could not load your schedule.
+              {tr('Could not load your schedule.', 'Nije moguće učitati tvoj raspored.')}
             </Text>
-            <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+            <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
           </View>
         ) : selectedDayItems.length === 0 ? (
           <View
@@ -1124,11 +1149,20 @@ export default function CalendarScreen() {
           >
             <Text style={{ color: colors.textMuted, fontSize: 13 }}>
               {statusFilter === 'all'
-                ? `No rehearsals, gigs, or busy blocks on ${selectedDateDisplay}.`
-                : `No ${
-                    STATUS_FILTER_OPTIONS.find((o) => o.key === statusFilter)?.label.toLowerCase() ??
-                    statusFilter
-                  } items on ${selectedDateDisplay}.`}
+                ? tr(
+                    `No rehearsals, gigs, or busy blocks on ${selectedDateDisplay}.`,
+                    `Nema proba, svirki ni zauzeća za ${selectedDateDisplay}.`
+                  )
+                : tr(
+                    `No ${
+                      statusFilterOptions.find((o) => o.key === statusFilter)?.label.toLowerCase() ??
+                      statusFilter
+                    } items on ${selectedDateDisplay}.`,
+                    `Nema stavki (${
+                      statusFilterOptions.find((o) => o.key === statusFilter)?.label.toLowerCase() ??
+                      statusFilter
+                    }) za ${selectedDateDisplay}.`
+                  )}
             </Text>
             {statusFilter !== 'all' ? (
               <Pressable
@@ -1143,7 +1177,7 @@ export default function CalendarScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                  Show all events
+                  {tr('Show all events', 'Prikaži sve događaje')}
                 </Text>
               </Pressable>
             ) : null}
@@ -1156,7 +1190,7 @@ export default function CalendarScreen() {
         {selectedDayItems.length === 0 && upcomingItems.length > 0 ? (
           <View style={{ gap: 8, marginTop: 4 }}>
             <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
-              Upcoming in {monthYearLabel}
+              {tr('Upcoming in', 'Predstojeće u')} {monthYearLabel}
             </Text>
             {upcomingItems.map((item) => renderItemCard(item, true, 'up'))}
           </View>

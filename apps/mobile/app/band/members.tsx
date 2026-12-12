@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,13 +25,15 @@ import {
   removeBandMemberRpc,
   updateBandMemberAdminRpc,
   updateMemberRoleRpc,
+  uploadProfileAvatar,
 } from '@/api/phase1';
+import { pickPhotoWithSourceChoice } from '@/lib/pickBandFile';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { SwipeRightDeleteRow } from '@/components/SwipeRightDeleteRow';
 import { queryKeys } from '@/lib/queryKeys';
 import { supabase } from '@/lib/supabase';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { BandDirectoryMember, MemberTier } from '@/types/database';
 
@@ -44,6 +47,7 @@ function rolePillColors(role: string) {
 
 export default function BandMembersScreen() {
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const { user, activeBand } = useBandContext();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -66,6 +70,27 @@ export default function BandMembersScreen() {
   const [editInstruments, setEditInstruments] = useState('');
   const [editMusicalRoles, setEditMusicalRoles] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingSelfAvatar, setUploadingSelfAvatar] = useState(false);
+
+  const handleUploadSelfAvatar = async () => {
+    if (!user?.id) return;
+    try {
+      const picked = await pickPhotoWithSourceChoice();
+      if (!picked) return;
+      setUploadingSelfAvatar(true);
+      await uploadProfileAvatar({
+        userId: user.id,
+        uri: picked.uri,
+        mimeType: picked.mimeType,
+      });
+      await invalidateMembers();
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+    } catch (err) {
+      Alert.alert('Upload failed', err instanceof Error ? err.message : 'Error');
+    } finally {
+      setUploadingSelfAvatar(false);
+    }
+  };
   const [editError, setEditError] = useState<string | null>(null);
 
   const bandId = activeBand?.band_id ?? null;
@@ -289,7 +314,7 @@ export default function BandMembersScreen() {
           hitSlop={{ top: 10, bottom: 12, left: 12, right: 16 }}
         >
           <Text style={{ color: colors.brandSecondary, fontSize: 15, fontWeight: '700' }}>
-            ← Back
+            ← {tr('Back', 'Nazad')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -302,7 +327,7 @@ export default function BandMembersScreen() {
       >
         {/* Title + "+ Invite" on Title Row (matching Equipment screen, clear of top-right bezel) */}
         <View style={styles.titleActionRow}>
-          <Text style={[styles.h1, { color: colors.textPrimary }]}>Members</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary }]}>{tr('Members', 'Članovi')}</Text>
           {isAdmin ? (
             <TouchableOpacity
               activeOpacity={0.8}
@@ -312,7 +337,7 @@ export default function BandMembersScreen() {
               style={[styles.invitePill, { backgroundColor: primitives.cyan400 }]}
             >
               <Text style={{ color: primitives.neutral950, fontSize: 13, fontWeight: '800' }}>
-                {creatingInvite ? 'Creating...' : '+ Invite'}
+                {creatingInvite ? tr('Creating...', 'Kreiranje...') : `+ ${tr('Invite', 'Pozovi')}`}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -322,7 +347,7 @@ export default function BandMembersScreen() {
         <TextInput
           value={search}
           onChangeText={setSearch}
-          placeholder="Search by name, role or instrument..."
+          placeholder={tr('Search by name, role or instrument...', 'Pretraži po imenu, ulozi ili instrumentu...')}
           placeholderTextColor={colors.textMuted}
           style={[
             styles.input,
@@ -346,28 +371,28 @@ export default function BandMembersScreen() {
                 [
                   {
                     key: 'all',
-                    label: `All (${counts.activeAll})`,
+                    label: `${tr('All', 'Svi')} (${counts.activeAll})`,
                     activeBg: primitives.cyan900,
                     activeBorder: primitives.cyan500,
                     activeText: primitives.cyan300,
                   },
                   {
                     key: 'permanent',
-                    label: `Permanent (${counts.permanent})`,
+                    label: `${tr('Permanent', 'Stalni')} (${counts.permanent})`,
                     activeBg: primitives.emerald900,
                     activeBorder: primitives.emerald500,
                     activeText: primitives.emerald400,
                   },
                   {
                     key: 'reserve',
-                    label: `Reserves (${counts.reserve})`,
+                    label: `${tr('Reserves', 'Zamene')} (${counts.reserve})`,
                     activeBg: primitives.amber900,
                     activeBorder: primitives.amber500,
                     activeText: primitives.amber400,
                   },
                   {
                     key: 'inactive',
-                    label: `Inactive (${counts.inactive})`,
+                    label: `${tr('Inactive', 'Neaktivni')} (${counts.inactive})`,
                     activeBg: primitives.coral900,
                     activeBorder: primitives.coral500,
                     activeText: primitives.coral400,
@@ -402,12 +427,12 @@ export default function BandMembersScreen() {
             </ScrollView>
 
             <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
-              Swipe right to edit • Swipe left on other members to remove
+              {tr('Swipe right to edit • Swipe left on other members to remove', 'Prevuci udesno za izmenu • Prevuci ulevo za uklanjanje člana')}
             </Text>
           </>
         ) : (
           <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
-            Swipe right on your card to edit your name
+            {tr('Swipe right on your card to edit your name', 'Prevuci udesno na svoju karticu da izmeniš ime')}
           </Text>
         )}
 
@@ -420,10 +445,10 @@ export default function BandMembersScreen() {
             ]}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-              Active invite link (expires in 7 days)
+              {tr('Active invite link (expires in 7 days)', 'Aktivan link za pozivnicu (važi 7 dana)')}
             </Text>
             <Text selectable style={{ color: colors.textPrimary, fontSize: 12 }} numberOfLines={1}>
-              {latestLink} • Role: Member
+              {latestLink} • {tr('Role: Member', 'Uloga: Član')}
             </Text>
             <View style={styles.actionsRow}>
               <TouchableOpacity
@@ -432,7 +457,7 @@ export default function BandMembersScreen() {
                 style={[styles.inviteActionBtn, { backgroundColor: primitives.cyan400 }]}
               >
                 <Text style={{ color: primitives.neutral950, fontSize: 13, fontWeight: '800' }}>
-                  Copy / share link
+                  {tr('Copy / share link', 'Kopiraj / podeli link')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -486,6 +511,35 @@ export default function BandMembersScreen() {
                 ]}
               >
                 <View style={styles.memberHeader}>
+                  <Pressable
+                    disabled={!isSelf || uploadingSelfAvatar}
+                    onPress={handleUploadSelfAvatar}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      borderWidth: 1.5,
+                      borderColor: isSelf ? colors.brandSecondary : colors.borderDefault,
+                      backgroundColor: colors.bgElevated,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                      marginRight: 10,
+                    }}
+                  >
+                    {isSelf && uploadingSelfAvatar ? (
+                      <ActivityIndicator size="small" color={colors.brandSecondary} />
+                    ) : m.avatar_path ? (
+                      <Image
+                        source={{ uri: m.avatar_path }}
+                        style={{ width: '100%', height: '100%' }}
+                      />
+                    ) : (
+                      <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '800' }}>
+                        {`${m.first_name?.[0] ?? ''}${m.last_name?.[0] ?? ''}`.toUpperCase() || '?'}
+                      </Text>
+                    )}
+                  </Pressable>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text
                       style={{
@@ -842,7 +896,7 @@ export default function BandMembersScreen() {
                       value={editInstruments}
                       onChangeText={setEditInstruments}
                       editable={canEditBandFields}
-                      placeholder="e.g. Bass, Backing vocals"
+                      placeholder="Add instruments"
                       placeholderTextColor={colors.textMuted}
                       style={[
                         styles.input,
@@ -864,7 +918,7 @@ export default function BandMembersScreen() {
                       value={editMusicalRoles}
                       onChangeText={setEditMusicalRoles}
                       editable={canEditBandFields}
-                      placeholder="e.g. Bandleader, MD, Sub drummer"
+                      placeholder="Add role"
                       placeholderTextColor={colors.textMuted}
                       style={[
                         styles.input,

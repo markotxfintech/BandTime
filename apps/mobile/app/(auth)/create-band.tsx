@@ -15,16 +15,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createBandRpc, fetchMyActiveBands } from '@/api/phase1';
 import { createBandSchema } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { BentoCard } from '@/components/BentoCard';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { bandCalendarPalette, primitives, radii, spacing } from '@/theme/tokens';
-import { en } from '@/i18n/en';
 
 export default function CreateBandScreen() {
   const { colors, mode } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands, selectBand } = useBandContext();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -101,33 +101,35 @@ export default function CreateBandScreen() {
             style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
 
           <View style={styles.headerBlock}>
             <View style={[styles.stepPill, { backgroundColor: colors.brandPrimarySubtle }]}>
               <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '700' }}>
-                Optional • Band workspace
+                {tr('Optional • Band workspace', 'Opciono • Radni prostor benda')}
               </Text>
             </View>
             <Text style={[styles.h1, { color: colors.textPrimary }]}>
-              {en.onboarding.createBandTitle}
+              {t.onboarding.createBandTitle}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
-              Creating a band is optional. If you’re joining an existing band as a member, skip this
-              step and open your invite link when it arrives.
+              {tr(
+                'Creating a band is optional. If you’re joining an existing band as a member, skip this step and open your invite link when it arrives.',
+                'Kreiranje benda je opciono. Ako se pridružuješ postojećem bendu kao član, preskoči ovaj korak i otvori link pozivnice kada stigne.'
+              )}
             </Text>
           </View>
 
           <BentoCard borderColor={colorHex}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Band name*</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Band name*', 'Naziv benda*')}</Text>
             <TextInput
               value={name}
               onChangeText={setName}
               returnKeyType="next"
               onSubmitEditing={() => locationRef.current?.focus()}
-              placeholder="e.g. The Velvet Groove"
+              placeholder={tr('Add band name', 'Unesi naziv benda')}
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -140,7 +142,7 @@ export default function CreateBandScreen() {
             />
 
             <Text style={[styles.label, { color: colors.textSecondary }]}>
-              Default rehearsal location
+              {tr('Default rehearsal location', 'Podrazumevana lokacija za probe')}
             </Text>
             <TextInput
               ref={locationRef}
@@ -148,7 +150,7 @@ export default function CreateBandScreen() {
               onChangeText={setDefaultRehearsalLocation}
               returnKeyType="done"
               onSubmitEditing={handleCreate}
-              placeholder="Studio name or address"
+              placeholder={tr('Studio name or address', 'Naziv studija ili adresa')}
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -161,7 +163,7 @@ export default function CreateBandScreen() {
             />
 
             <Text style={[styles.label, { color: colors.textSecondary }]}>
-              Band calendar color*
+              {tr('Band calendar color*', 'Boja benda u kalendaru*')}
             </Text>
             <View style={styles.paletteRow}>
               {bandCalendarPalette.map((item) => {
@@ -188,19 +190,19 @@ export default function CreateBandScreen() {
           </BentoCard>
 
           <Button
-            label={en.onboarding.createBandButton}
+            label={t.onboarding.createBandButton}
             variant="gradient"
             loading={submitting}
             onPress={handleCreate}
           />
           {bands.length === 0 ? (
             <Button
-              label="Skip for now — enter app"
+              label={tr('Skip for now — enter app', 'Preskoči za sada — uđi u aplikaciju')}
               variant="secondary"
               onPress={() => router.replace('/(tabs)')}
             />
           ) : (
-            <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
+            <Button label={tr('Cancel', 'Otkaži')} variant="ghost" onPress={() => router.back()} />
           )}
         </KeyboardAwareScrollView>
       </KeyboardAvoidingView>

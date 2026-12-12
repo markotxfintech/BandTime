@@ -12,16 +12,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BentoCard } from '@/components/BentoCard';
 import { Button } from '@/components/Button';
 import { fetchNotificationPreferences, saveNotificationPreferences } from '@/api/phase3';
 import { queryKeys } from '@/lib/queryKeys';
-import { en } from '@/i18n/en';
 import { radii, spacing } from '@/theme/tokens';
 
 export default function NotificationPreferencesScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -74,51 +74,51 @@ export default function NotificationPreferencesScreen() {
           queryKey: queryKeys.notificationPreferences(userId, scopeBandId),
         });
       }
-      Alert.alert('Saved', 'Notification preferences updated.');
+      Alert.alert(tr('Saved', 'Sačuvano'), tr('Notification preferences updated.', 'Podešavanja obaveštenja su ažurirana.'));
     },
-    onError: (err: Error) => Alert.alert('Could not save preferences', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not save preferences', 'Nije moguće sačuvati podešavanja'), err.message),
   });
 
   const toggles: Array<{ label: string; help: string; value: boolean; onChange: (v: boolean) => void }> = [
     {
-      label: 'Push notifications',
-      help: 'Master switch for mobile push delivery',
+      label: tr('Push notifications', 'Push obaveštenja'),
+      help: tr('Master switch for mobile push delivery', 'Glavni prekidač za mobilna obaveštenja'),
       value: pushEnabled,
       onChange: setPushEnabled,
     },
     {
-      label: 'Mute general chat',
-      help: 'Silence regular chat pushes without muting announcements',
+      label: tr('Mute general chat', 'Utišaj opšti razgovor'),
+      help: tr('Silence regular chat pushes without muting announcements', 'Utišaj običan chat bez utišavanja obaveštenja'),
       value: chatMuted,
       onChange: setChatMuted,
     },
     {
-      label: 'Critical alerts',
-      help: 'Event confirmations, cancellations, conflicts, and announcements',
+      label: tr('Critical alerts', 'Hitna obaveštenja'),
+      help: tr('Event confirmations, cancellations, conflicts, and announcements', 'Potvrde, otkazivanja, konflikti i obaveštenja'),
       value: criticalAlerts,
       onChange: setCriticalAlerts,
     },
     {
-      label: 'Poll alerts',
-      help: 'New polls, closing reminders, and poll results',
+      label: tr('Poll alerts', 'Obaveštenja o glasanjima'),
+      help: tr('New polls, closing reminders, and poll results', 'Nova glasanja, podsetnici i rezultati'),
       value: pollAlerts,
       onChange: setPollAlerts,
     },
     {
-      label: 'Event alerts & reminders',
-      help: 'Upcoming rehearsal/gig reminders and RSVP changes',
+      label: tr('Event alerts & reminders', 'Podsetnici za događaje'),
+      help: tr('Upcoming rehearsal/gig reminders and RSVP changes', 'Podsetnici za probe/svirke i promene dolaska'),
       value: eventAlerts,
       onChange: setEventAlerts,
     },
     {
-      label: 'Setlist updates',
-      help: 'Debounced alerts when linked event setlists change',
+      label: tr('Setlist updates', 'Izmene setlista'),
+      help: tr('Debounced alerts when linked event setlists change', 'Obaveštenja kada se promeni setlista događaja'),
       value: setlistAlerts,
       onChange: setSetlistAlerts,
     },
     {
-      label: 'Equipment assignments',
-      help: 'Packing assignments and gear sharing alerts',
+      label: tr('Equipment assignments', 'Zaduženja opreme'),
+      help: tr('Packing assignments and gear sharing alerts', 'Spisak za pakovanje i deljenje opreme'),
       value: equipmentAlerts,
       onChange: setEquipmentAlerts,
     },
@@ -129,12 +129,12 @@ export default function NotificationPreferencesScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()}>
           <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '600' }}>
-            ‹ Back
+            ‹ {tr('Back', 'Nazad')}
           </Text>
         </Pressable>
 
         <Text style={[styles.h1, { color: colors.textPrimary }]}>
-          {en.notifications.preferencesTitle}
+          {t.notifications.preferencesTitle}
         </Text>
 
         {/* Scope selector: Global default vs Per-band override */}
@@ -151,7 +151,7 @@ export default function NotificationPreferencesScreen() {
             ]}
           >
             <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '600' }}>
-              Global default
+              {tr('Global default', 'Globalno podrazumevano')}
             </Text>
           </Pressable>
           {bands.map((b) => {

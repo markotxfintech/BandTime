@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { BandFileIcon, BandSongIcon } from '@/components/BandTimeIcons';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { SwipeRightDeleteRow } from '@/components/SwipeRightDeleteRow';
 import { Button } from '@/components/Button';
 import {
@@ -91,6 +91,7 @@ function categoryBg(category: BandFileCategory): string {
 
 export default function FileManagementScreen() {
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -301,11 +302,11 @@ export default function FileManagementScreen() {
         <View style={{ padding: spacing.lg, gap: 12 }}>
           <Pressable onPress={() => router.back()} hitSlop={10}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
           <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700' }}>
-            Select a band first
+            {tr('Select a band first', 'Prvo izaberi bend')}
           </Text>
         </View>
       </SafeAreaView>
@@ -319,7 +320,7 @@ export default function FileManagementScreen() {
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} hitSlop={10}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
 
@@ -338,7 +339,7 @@ export default function FileManagementScreen() {
                 <>
                   <Plus size={14} color={primitives.white} strokeWidth={3} />
                   <Text style={{ color: primitives.white, fontSize: 12, fontWeight: '700' }}>
-                    Add file
+                    {tr('Add file', 'Dodaj fajl')}
                   </Text>
                 </>
               )}
@@ -347,9 +348,9 @@ export default function FileManagementScreen() {
         </View>
 
         <View style={{ gap: 4 }}>
-          <Text style={[styles.h1, { color: colors.textPrimary }]}>File Management</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary }]}>{tr('File Management', 'Upravljanje fajlovima')}</Text>
           <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-            {activeBand.band.name} • Swipe right to edit/share, swipe left to delete
+            {activeBand.band.name} • {tr('Swipe right to edit/share, swipe left to delete', 'Prevuci udesno za izmenu/deljenje, ulevo za brisanje')}
           </Text>
         </View>
 
@@ -363,10 +364,13 @@ export default function FileManagementScreen() {
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
-                Allow members to upload files
+                {tr('Allow members to upload files', 'Dozvoli članovima otpremanje fajlova')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Member uploads appear below for Owner/Admin approval before joining the library.
+                {tr(
+                  'Member uploads appear below for Owner/Admin approval before joining the library.',
+                  'Fajlovi članova čekaju odobrenje vlasnika/admina pre ulaska u biblioteku.'
+                )}
               </Text>
             </View>
             <Switch

@@ -15,11 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { createCommunityStudio, searchRehearsalStudios } from '@/api/phase4';
 import { queryKeys } from '@/lib/queryKeys';
-import { en } from '@/i18n/en';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { RehearsalStudio } from '@/types/database';
 
@@ -27,6 +26,7 @@ type StudioMode = 'directory' | 'detail' | 'add';
 
 export default function RehearsalStudiosScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -165,12 +165,12 @@ export default function RehearsalStudiosScreen() {
               }}
             >
               <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-                ← Back
+                ← {tr('Back', 'Nazad')}
               </Text>
             </Pressable>
             <View style={[styles.pillBadge, { backgroundColor: primitives.violet900 }]}>
               <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '700' }}>
-                All bands
+                {tr('All bands', 'Svi bendovi')}
               </Text>
             </View>
           </View>
@@ -219,7 +219,7 @@ export default function RehearsalStudiosScreen() {
                 style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
               >
                 <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                  Call studio
+                  {tr('Call studio', 'Pozovi studio')}
                 </Text>
               </Pressable>
               <Pressable
@@ -227,7 +227,7 @@ export default function RehearsalStudiosScreen() {
                 style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
               >
                 <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                  Open in maps
+                  {tr('Open in maps', 'Otvori mapu')}
                 </Text>
               </Pressable>
               <Pressable
@@ -241,7 +241,7 @@ export default function RehearsalStudiosScreen() {
                 style={[styles.quickBtn, { backgroundColor: colors.bgElevated }]}
               >
                 <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                  Website
+                  {tr('Website', 'Veb-sajt')}
                 </Text>
               </Pressable>
             </View>
@@ -298,7 +298,7 @@ export default function RehearsalStudiosScreen() {
             onPress={() => router.push('/event/new?mode=event')}
             style={styles.emeraldCta}
           >
-            <Text style={styles.emeraldCtaText}>Use for rehearsal / event</Text>
+            <Text style={styles.emeraldCtaText}>{tr('Use for rehearsal / event', 'Koristi za probu / događaj')}</Text>
           </Pressable>
 
           <Pressable onPress={() => router.push('/poll/new')}>
@@ -308,7 +308,7 @@ export default function RehearsalStudiosScreen() {
               end={{ x: 1, y: 0 }}
               style={styles.gradientCta}
             >
-              <Text style={styles.gradientCtaText}>Add as poll location option</Text>
+              <Text style={styles.gradientCtaText}>{tr('Add as poll location option', 'Dodaj kao lokaciju u glasanju')}</Text>
             </LinearGradient>
           </Pressable>
         </ScrollView>
@@ -540,14 +540,14 @@ export default function RehearsalStudiosScreen() {
           hitSlop={{ top: 10, bottom: 12, left: 12, right: 16 }}
         >
           <Text style={{ color: colors.brandSecondary, fontSize: 15, fontWeight: '700' }}>
-            ← Back
+            ← {tr('Back', 'Nazad')}
           </Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.titleActionRow}>
-          <Text style={[styles.h1, { color: colors.textPrimary, flex: 1 }]}>{en.studios.title}</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary, flex: 1 }]}>{t.studios.title}</Text>
           <TouchableOpacity
             activeOpacity={0.8}
             hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
@@ -558,7 +558,7 @@ export default function RehearsalStudiosScreen() {
             ]}
           >
             <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-              + Suggest studio
+              + {tr('Suggest studio', 'Predloži studio')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -573,7 +573,7 @@ export default function RehearsalStudiosScreen() {
           <TextInput
             value={searchText}
             onChangeText={setSearchText}
-            placeholder="Search studio name, area, or backline..."
+            placeholder={tr('Search studio name, area, or backline...', 'Pretraži naziv studija, kraj ili opremu...')}
             placeholderTextColor={colors.textMuted}
             style={[
               styles.input,
@@ -586,7 +586,7 @@ export default function RehearsalStudiosScreen() {
           />
 
           <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
-            Region / country
+            {tr('Region / country', 'Region / država')}
           </Text>
           <View style={styles.chipRow}>
             <Pressable
@@ -610,7 +610,7 @@ export default function RehearsalStudiosScreen() {
                   fontWeight: '600',
                 }}
               >
-                All regions
+                {tr('All regions', 'Svi regioni')}
               </Text>
             </Pressable>
             {regions.map((r) => (

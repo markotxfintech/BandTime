@@ -11,19 +11,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BentoCard } from '@/components/BentoCard';
 import { Button } from '@/components/Button';
 import { fetchNotifications, markNotificationsRead } from '@/api/phase3';
 import { resolveAuthorizedNotificationRoute } from '@/lib/notifications';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { radii, spacing } from '@/theme/tokens';
 import type { AppNotification } from '@/types/database';
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -63,7 +63,7 @@ export default function NotificationsScreen() {
     const res = resolveAuthorizedNotificationRoute(notif, bands);
     if (!res.allowed || !res.route) {
       if (notif.band_id) {
-        Alert.alert('Access unavailable', en.notifications.revokedAccess);
+        Alert.alert(tr('Access unavailable', 'Pristup nije dostupan'), t.notifications.revokedAccess);
       }
       return;
     }
@@ -76,20 +76,20 @@ export default function NotificationsScreen() {
         <View style={styles.headerRow}>
           <Pressable onPress={() => router.back()}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '600' }}>
-              ‹ Back
+              ‹ {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
           <Pressable onPress={() => router.push('/notifications/preferences')}>
             <Text style={{ color: colors.brandPrimary, fontSize: 13, fontWeight: '600' }}>
-              Preferences
+              {tr('Preferences', 'Podešavanja')}
             </Text>
           </Pressable>
         </View>
 
         <View style={styles.headerRow}>
-          <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.notifications.title}</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.notifications.title}</Text>
           <Button
-            label={en.notifications.markAllRead}
+            label={t.notifications.markAllRead}
             variant="ghost"
             onPress={() => markReadMutation.mutate(null)}
             loading={markReadMutation.isPending}
@@ -118,7 +118,7 @@ export default function NotificationsScreen() {
                     fontWeight: '700',
                   }}
                 >
-                  {tab === 'unread' ? en.notifications.unread : en.notifications.all}
+                  {tab === 'unread' ? t.notifications.unread : t.notifications.all}
                 </Text>
               </Pressable>
             );
@@ -130,13 +130,13 @@ export default function NotificationsScreen() {
         ) : error ? (
           <BentoCard>
             <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-              Could not load notifications.
+              {tr('Could not load notifications.', 'Nije moguće učitati obaveštenja.')}
             </Text>
-            <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+            <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
           </BentoCard>
         ) : visible.length === 0 ? (
           <BentoCard>
-            <Text style={{ color: colors.textMuted, fontSize: 14 }}>{en.notifications.empty}</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 14 }}>{t.notifications.empty}</Text>
           </BentoCard>
         ) : (
           visible.map((notif) => (
@@ -159,7 +159,7 @@ export default function NotificationsScreen() {
                       fontWeight: '700',
                     }}
                   >
-                    {notif.priority === 'high' ? 'High priority' : 'Update'} •{' '}
+                    {notif.priority === 'high' ? tr('High priority', 'Visok prioritet') : tr('Update', 'Obaveštenje')} •{' '}
                     {notif.category.replace('_', ' ')}
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>

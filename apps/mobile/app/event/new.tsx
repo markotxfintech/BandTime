@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Calendar as CalendarIcon, Check, Paperclip, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { DatePickerModal, type OccupiedDateEntry } from '@/components/DatePickerModal';
 import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
@@ -37,6 +37,12 @@ import {
   supportsEventItinerary,
 } from '@/lib/itinerary';
 import { formatTimeRange, toDateKey } from '@/lib/scheduling';
+import {
+  displayDMYToIso,
+  formatDateInputDMY,
+  formatTimeInput,
+  isoToDisplayDMY,
+} from '@/lib/inputMasks';
 import { queryKeys } from '@/lib/queryKeys';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { BandEvent, EventType, PersonalEventCategory } from '@/types/database';
@@ -66,9 +72,46 @@ export default function NewEventScreen() {
     params.mode === 'personal' ? 'personal' : params.mode === 'proposal' ? 'proposal' : 'event';
 
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  const eventTypeOptions = useMemo(
+    () =>
+      EVENT_TYPES.map((et) => ({
+        ...et,
+        label:
+          et.id === 'rehearsal'
+            ? tr('Rehearsal', 'Proba')
+            : et.id === 'concert_gig'
+            ? tr('Concert / gig', 'Koncert / svirka')
+            : et.id === 'travel'
+            ? tr('Travel', 'Putovanje')
+            : et.id === 'soundcheck'
+            ? tr('Soundcheck', 'Tonska proba')
+            : et.id === 'recording_session'
+            ? tr('Recording', 'Snimanje')
+            : tr('Meeting', 'Sastanak'),
+      })),
+    [tr]
+  );
+
+  const personalCategoryOptions = useMemo(
+    () =>
+      PERSONAL_CATEGORIES.map((pc) => ({
+        ...pc,
+        label:
+          pc.id === 'work'
+            ? tr('Work', 'Posao')
+            : pc.id === 'travel'
+            ? tr('Travel', 'Putovanje')
+            : pc.id === 'holiday'
+            ? tr('Holiday', 'Odmor')
+            : tr('Personal', 'Lično'),
+      })),
+    [tr]
+  );
 
   const defaultDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -78,6 +121,8 @@ export default function NewEventScreen() {
   const [category, setCategory] = useState<PersonalEventCategory>('work');
   const [startDate, setStartDate] = useState(defaultDate);
   const [endDate, setEndDate] = useState(defaultDate);
+  const [startDateText, setStartDateText] = useState(() => isoToDisplayDMY(defaultDate));
+  const [endDateText, setEndDateText] = useState(() => isoToDisplayDMY(defaultDate));
   const [allDay, setAllDay] = useState(false);
   const [startTime, setStartTime] = useState('19:00');
   const [endTime, setEndTime] = useState('21:00');
@@ -357,8 +402,11 @@ export default function NewEventScreen() {
       }
       if (mode === 'proposal') {
         Alert.alert(
-          'Proposal submitted',
-          'Your proposed date is now pending admin review. Once approved, it will appear in Open polls.',
+          tr('Proposal submitted', 'Predlog poslat'),
+          tr(
+            'Your proposed date is now pending admin review. Once approved, it will appear in Open polls.',
+            'Tvoj predloženi termin čeka odobrenje admina. Kada bude odobren, pojaviće se u Otvorenim glasanjima.'
+          ),
           [{ text: 'OK', onPress: () => router.back() }]
         );
       } else if (result.continueToItinerary && result.createdEvent) {
@@ -370,7 +418,7 @@ export default function NewEventScreen() {
         router.back();
       }
     },
-    onError: (err: Error) => Alert.alert('Could not save', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not save', 'Nije moguće sačuvati'), err.message),
   });
 
   const isMultiDay = startDate !== endDate;
@@ -378,19 +426,26 @@ export default function NewEventScreen() {
   const handleDateModalConfirm = (result: { startDate: string; endDate: string }) => {
     if (pickerTarget === 'start') {
       setStartDate(result.startDate);
+      setStartDateText(isoToDisplayDMY(result.startDate));
       if (result.startDate > endDate) {
         setEndDate(result.startDate);
+        setEndDateText(isoToDisplayDMY(result.startDate));
       }
     } else if (pickerTarget === 'end') {
       if (result.startDate < startDate) {
         setStartDate(result.startDate);
+        setStartDateText(isoToDisplayDMY(result.startDate));
         setEndDate(startDate);
+        setEndDateText(isoToDisplayDMY(startDate));
       } else {
         setEndDate(result.startDate);
+        setEndDateText(isoToDisplayDMY(result.startDate));
       }
     } else if (pickerTarget === 'range') {
       setStartDate(result.startDate);
+      setStartDateText(isoToDisplayDMY(result.startDate));
       setEndDate(result.endDate);
+      setEndDateText(isoToDisplayDMY(result.endDate));
       if (result.startDate !== result.endDate) {
         setAllDay(true);
       }
@@ -407,7 +462,7 @@ export default function NewEventScreen() {
           <View style={styles.topBar}>
             <Pressable onPress={() => router.back()} hitSlop={10}>
               <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-                ← Back
+                ← {tr('Back', 'Nazad')}
               </Text>
             </Pressable>
             <Pressable
@@ -419,7 +474,7 @@ export default function NewEventScreen() {
             >
               <CalendarIcon size={13} color={primitives.cyan300} />
               <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                Pick date range
+                {tr('Pick date range', 'Izaberi opseg datuma')}
               </Text>
             </Pressable>
           </View>
@@ -432,10 +487,10 @@ export default function NewEventScreen() {
           >
             <Text style={[styles.h1, { color: colors.textPrimary }]}>
               {mode === 'personal'
-                ? 'New private busy block'
+                ? tr('New private busy block', 'Novo lično zauzeće')
                 : mode === 'proposal'
-                ? 'Propose a band date'
-                : 'New band event'}
+                ? tr('Propose a band date', 'Predloži termin benda')
+                : tr('New band event', 'Novi događaj benda')}
             </Text>
 
             {/* Mode Switcher */}
@@ -453,7 +508,7 @@ export default function NewEventScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                    Band event
+                    {tr('Band event', 'Događaj benda')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -471,7 +526,7 @@ export default function NewEventScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                    Propose date
+                    {tr('Propose date', 'Predloži termin')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -487,21 +542,21 @@ export default function NewEventScreen() {
                 ]}
               >
                 <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>
-                  Private busy block
+                  {tr('Private busy block', 'Lično zauzeće')}
                 </Text>
               </Pressable>
             </View>
 
             {/* Title */}
             <View style={styles.field}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Title*</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Title*', 'Naziv*')}</Text>
               <TextInput
                 value={title}
                 onChangeText={setTitle}
                 placeholder={
                   mode === 'personal'
-                    ? 'e.g. Work trip or holiday'
-                    : 'e.g. Full band rehearsal'
+                    ? tr('Add title', 'Unesi naziv')
+                    : tr('Add event title', 'Unesi naziv događaja')
                 }
                 placeholderTextColor={colors.textMuted}
                 style={[
@@ -518,9 +573,9 @@ export default function NewEventScreen() {
             {/* Category or Event Type */}
             {mode === 'personal' ? (
               <View style={styles.field}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Category</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Category', 'Kategorija')}</Text>
                 <View style={styles.chipRow}>
-                  {PERSONAL_CATEGORIES.map((c) => (
+                  {personalCategoryOptions.map((c) => (
                     <Pressable
                       key={c.id}
                       onPress={() => setCategory(c.id)}
@@ -543,9 +598,9 @@ export default function NewEventScreen() {
               </View>
             ) : (
               <View style={styles.field}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Event type</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Event type', 'Tip događaja')}</Text>
                 <View style={styles.chipRow}>
-                  {EVENT_TYPES.map((t) => (
+                  {eventTypeOptions.map((t) => (
                     <Pressable
                       key={t.id}
                       onPress={() => setEventType(t.id)}
@@ -571,7 +626,7 @@ export default function NewEventScreen() {
             {/* Start Date & End Date with Calendar Modal Icon Buttons */}
             <View style={styles.row}>
               <View style={[styles.field, { flex: 1 }]}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Start date</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Start date', 'Datum početka')}</Text>
                 <View
                   style={[
                     styles.dateInputBox,
@@ -579,13 +634,23 @@ export default function NewEventScreen() {
                   ]}
                 >
                   <TextInput
-                    value={startDate}
+                    value={startDateText}
                     onChangeText={(val) => {
-                      setStartDate(val);
-                      if (val.length === 10 && val > endDate) setEndDate(val);
+                      const masked = formatDateInputDMY(val);
+                      setStartDateText(masked);
+                      const iso = displayDMYToIso(masked);
+                      if (iso) {
+                        setStartDate(iso);
+                        if (iso > endDate) {
+                          setEndDate(iso);
+                          setEndDateText(masked);
+                        }
+                      }
                     }}
-                    placeholder="YYYY-MM-DD"
+                    placeholder="DD/MM/YYYY"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={10}
                     style={[styles.dateTextInput, { color: colors.textPrimary }]}
                   />
                   <Pressable
@@ -601,7 +666,7 @@ export default function NewEventScreen() {
               </View>
 
               <View style={[styles.field, { flex: 1 }]}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>End date</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('End date', 'Datum završetka')}</Text>
                 <View
                   style={[
                     styles.dateInputBox,
@@ -609,10 +674,17 @@ export default function NewEventScreen() {
                   ]}
                 >
                   <TextInput
-                    value={endDate}
-                    onChangeText={setEndDate}
-                    placeholder="YYYY-MM-DD"
+                    value={endDateText}
+                    onChangeText={(val) => {
+                      const masked = formatDateInputDMY(val);
+                      setEndDateText(masked);
+                      const iso = displayDMYToIso(masked);
+                      if (iso) setEndDate(iso);
+                    }}
+                    placeholder="DD/MM/YYYY"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={10}
                     style={[styles.dateTextInput, { color: colors.textPrimary }]}
                   />
                   <Pressable
@@ -644,7 +716,7 @@ export default function NewEventScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <AlertTriangle size={14} color={primitives.coral400} />
                   <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '800' }}>
-                    Date already occupied on calendar
+                    {tr('Date already occupied on calendar', 'Datum je već zauzet u kalendaru')}
                   </Text>
                 </View>
                 {typedRangeConflicts.map((c, idx) => (
@@ -669,12 +741,15 @@ export default function NewEventScreen() {
             >
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
-                  All day{isMultiDay ? ' (multi-day span)' : ''}
+                  {tr('All day', 'Ceo dan')}{isMultiDay ? ` (${tr('multi-day span', 'višednevno')})` : ''}
                 </Text>
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                   {allDay
-                    ? `Blocks ${startDate}${isMultiDay ? ` through ${endDate}` : ''} completely`
-                    : 'Set exact start and end hours below'}
+                    ? tr(
+                        `Blocks ${startDate}${isMultiDay ? ` through ${endDate}` : ''} completely`,
+                        `Zauzima ${startDateText}${isMultiDay ? ` do ${endDateText}` : ''} u potpunosti`
+                      )
+                    : tr('Set exact start and end hours below', 'Unesi tačno vreme početka i kraja ispod')}
                 </Text>
               </View>
               <Switch
@@ -689,12 +764,14 @@ export default function NewEventScreen() {
             {!allDay ? (
               <View style={styles.row}>
                 <View style={[styles.field, { flex: 1 }]}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Start (HH:MM)</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Start (HH:MM)', 'Početak (HH:MM)')}</Text>
                   <TextInput
                     value={startTime}
-                    onChangeText={setStartTime}
-                    placeholder="19:00"
+                    onChangeText={(val) => setStartTime(formatTimeInput(val))}
+                    placeholder="HH:MM"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={5}
                     style={[
                       styles.input,
                       {
@@ -706,12 +783,14 @@ export default function NewEventScreen() {
                   />
                 </View>
                 <View style={[styles.field, { flex: 1 }]}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>End (HH:MM)</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('End (HH:MM)', 'Kraj (HH:MM)')}</Text>
                   <TextInput
                     value={endTime}
-                    onChangeText={setEndTime}
-                    placeholder="21:00"
+                    onChangeText={(val) => setEndTime(formatTimeInput(val))}
+                    placeholder="HH:MM"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={5}
                     style={[
                       styles.input,
                       {
@@ -728,11 +807,11 @@ export default function NewEventScreen() {
             {/* Location (band events & proposals) */}
             {mode !== 'personal' ? (
               <View style={styles.field}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Location</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Location', 'Lokacija')}</Text>
                 <TextInput
                   value={locationName}
                   onChangeText={setLocationName}
-                  placeholder="Studio or venue name"
+                  placeholder={tr('Add location', 'Dodaj lokaciju')}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
@@ -752,12 +831,12 @@ export default function NewEventScreen() {
                 <View style={styles.row}>
                   <View style={[styles.field, { flex: 1 }]}>
                     <Text style={[styles.label, { color: colors.textSecondary }]}>
-                      Departure city
+                      {tr('Departure city', 'Grad polaska')}
                     </Text>
                     <TextInput
                       value={departureCity}
                       onChangeText={setDepartureCity}
-                      placeholder="e.g. Belgrade"
+                      placeholder={tr('Add departure city', 'Dodaj grad polaska')}
                       placeholderTextColor={colors.textMuted}
                       style={[
                         styles.input,
@@ -771,12 +850,12 @@ export default function NewEventScreen() {
                   </View>
                   <View style={[styles.field, { flex: 1 }]}>
                     <Text style={[styles.label, { color: colors.textSecondary }]}>
-                      Destination city
+                      {tr('Destination city', 'Grad odredišta')}
                     </Text>
                     <TextInput
                       value={destinationCity}
                       onChangeText={setDestinationCity}
-                      placeholder="e.g. Zagreb"
+                      placeholder={tr('Add destination city', 'Dodaj grad odredišta')}
                       placeholderTextColor={colors.textMuted}
                       style={[
                         styles.input,
@@ -792,7 +871,7 @@ export default function NewEventScreen() {
 
                 <View style={styles.field}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>
-                    Event time zone*
+                    {tr('Event time zone*', 'Vremenska zona događaja*')}
                   </Text>
                   <ScrollView
                     horizontal
@@ -832,12 +911,15 @@ export default function NewEventScreen() {
 
                 <View style={styles.field}>
                   <Text style={[styles.label, { color: primitives.amber400 }]}>
-                    Trip notes / Important reminders
+                    {tr('Trip notes / Important reminders', 'Napomene za put / Važni podsetnici')}
                   </Text>
                   <TextInput
                     value={logisticsNotes}
                     onChangeText={setLogisticsNotes}
-                    placeholder="e.g. Bring passports, ATA Carnet docs, black stage attire..."
+                    placeholder={tr(
+                      'e.g. Bring passports, ATA Carnet docs, black stage attire...',
+                      'npr. Poneti pasoše, ATA karnet, crnu garderobu za binu...'
+                    )}
                     placeholderTextColor={colors.textMuted}
                     multiline
                     style={[
@@ -860,19 +942,19 @@ export default function NewEventScreen() {
               <View style={styles.field}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>
-                    Link setlist (optional)
+                    {tr('Link setlist (optional)', 'Poveži setlistu (opciono)')}
                   </Text>
                   {selectedSetlistId ? (
                     <Pressable onPress={() => setSelectedSetlistId(null)}>
                       <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                        Clear
+                        {tr('Clear', 'Ukloni')}
                       </Text>
                     </Pressable>
                   ) : null}
                 </View>
                 {activeSetlists.length === 0 ? (
                   <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                    No saved setlists in this band yet.
+                    {tr('No saved setlists in this band yet.', 'Još nema sačuvanih setlista u ovom bendu.')}
                   </Text>
                 ) : (
                   <ScrollView
@@ -961,7 +1043,7 @@ export default function NewEventScreen() {
               <View style={styles.field}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>
-                    Attach files (optional{selectedFileIds.length > 0 ? ` • ${selectedFileIds.length} attached` : ''})
+                    {tr('Attach files (optional', 'Priloži fajlove (opciono')}{selectedFileIds.length > 0 ? ` • ${selectedFileIds.length} ${tr('attached', 'priloženo')}` : ''})
                   </Text>
                 </View>
 
@@ -983,7 +1065,7 @@ export default function NewEventScreen() {
                 >
                   <Paperclip size={15} color={primitives.cyan300} />
                   <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-                    Attach file +
+                    {tr('Attach file +', 'Priloži fajl +')}
                   </Text>
                 </Pressable>
 
@@ -1040,7 +1122,7 @@ export default function NewEventScreen() {
               <View style={styles.field}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>
-                    Event roster ({selectedUserIds.length}/{activeBandMembers.length} selected)
+                    {tr('Event roster', 'Učesnici događaja')} ({selectedUserIds.length}/{activeBandMembers.length} {tr('selected', 'izabrano')})
                   </Text>
                   <Pressable
                     onPress={() =>
@@ -1052,7 +1134,7 @@ export default function NewEventScreen() {
                     }
                   >
                     <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                      {selectedUserIds.length === activeBandMembers.length ? 'Clear all' : 'Select all'}
+                      {selectedUserIds.length === activeBandMembers.length ? tr('Clear all', 'Ukloni sve') : tr('Select all', 'Izaberi sve')}
                     </Text>
                   </Pressable>
                 </View>
@@ -1131,11 +1213,11 @@ export default function NewEventScreen() {
 
             {/* Notes */}
             <View style={styles.field}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Notes</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Notes', 'Napomene')}</Text>
               <TextInput
                 value={notes}
                 onChangeText={setNotes}
-                placeholder="Optional notes"
+                placeholder={tr('Add notes', 'Dodaj napomene')}
                 placeholderTextColor={colors.textMuted}
                 multiline
                 style={[
@@ -1160,7 +1242,7 @@ export default function NewEventScreen() {
                   style={[styles.emeraldCta, mutation.isPending && { opacity: 0.7 }]}
                 >
                   <Text style={styles.emeraldCtaText}>
-                    {mutation.isPending ? 'Saving...' : 'Continue to itinerary →'}
+                    {mutation.isPending ? tr('Saving...', 'Čuvanje...') : tr('Continue to itinerary →', 'Nastavi na itinerer →')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -1178,7 +1260,7 @@ export default function NewEventScreen() {
                   }}
                 >
                   <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700' }}>
-                    Save & finish for now (edit later)
+                    {tr('Save & finish for now (edit later)', 'Sačuvaj za sada (izmeni kasnije)')}
                   </Text>
                 </Pressable>
               </View>
@@ -1190,12 +1272,12 @@ export default function NewEventScreen() {
               >
                 <Text style={styles.emeraldCtaText}>
                   {mutation.isPending
-                    ? 'Saving...'
+                    ? tr('Saving...', 'Čuvanje...')
                     : mode === 'personal'
-                    ? 'Save busy block'
+                    ? tr('Save busy block', 'Sačuvaj zauzeće')
                     : mode === 'proposal'
-                    ? 'Submit proposal'
-                    : 'Create and confirm event'}
+                    ? tr('Submit proposal', 'Pošalji predlog')
+                    : tr('Create and confirm event', 'Napravi i potvrdi događaj')}
                 </Text>
               </Pressable>
             )}
@@ -1256,13 +1338,18 @@ export default function NewEventScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <AlertTriangle size={18} color={primitives.coral400} />
               <Text style={{ color: primitives.coral400, fontSize: 17, fontWeight: '800' }}>
-                Schedule conflict detected
+                {tr('Schedule conflict detected', 'Otkriven konflikt u rasporedu')}
               </Text>
             </View>
             <Text style={{ color: primitives.neutral200, fontSize: 13, lineHeight: 19 }}>
-              This date already has {typedRangeConflicts.length} scheduled{' '}
-              {typedRangeConflicts.length === 1 ? 'event' : 'events'}. Creating it anyway will
-              double-book your band’s schedule.
+              {tr(
+                `This date already has ${typedRangeConflicts.length} scheduled ${
+                  typedRangeConflicts.length === 1 ? 'event' : 'events'
+                }. Creating it anyway will double-book your band’s schedule.`,
+                `Ovaj datum već ima ${typedRangeConflicts.length} zakazan${
+                  typedRangeConflicts.length === 1 ? ' događaj' : 'ih događaja'
+                }. Ako ga ipak napraviš, doći će do preklapanja u rasporedu benda.`
+              )}
             </Text>
             <ScrollView style={{ maxHeight: 160 }} contentContainerStyle={{ gap: 6 }}>
               {typedRangeConflicts.map((c, idx) => (
@@ -1292,14 +1379,14 @@ export default function NewEventScreen() {
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
               <View style={{ flex: 1 }}>
                 <Button
-                  label="Change date"
+                  label={tr('Change date', 'Promeni datum')}
                   variant="secondary"
                   onPress={() => setConflictConfirmOpts(null)}
                 />
               </View>
               <View style={{ flex: 1 }}>
                 <Button
-                  label="Create anyway"
+                  label={tr('Create anyway', 'Ipak napravi')}
                   variant="primary"
                   loading={mutation.isPending}
                   onPress={() => {

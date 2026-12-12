@@ -18,9 +18,14 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Calendar, Camera, FileText, Share2, Shield, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { DatePickerModal } from '@/components/DatePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import {
+  displayDMYToIso,
+  formatDateInputDMY,
+  isoToDisplayDMY,
+} from '@/lib/inputMasks';
 import {
   buildPersonalDocumentsPdfHtml,
   deleteUserPersonalDocument,
@@ -36,17 +41,9 @@ import { primitives, radii, spacing } from '@/theme/tokens';
 
 const DOC_ORDER: PersonalDocumentType[] = ['passport', 'personal_id', 'musician_license'];
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function formatTypedIsoDate(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 4) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
-}
-
 export default function PersonalDocumentsScreen() {
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -103,8 +100,8 @@ export default function PersonalDocumentsScreen() {
     setPersonalIdNumber(existing?.personal_id_number ?? '');
     setAddress(existing?.address ?? '');
     setIssuedBy(existing?.issued_by ?? '');
-    setIssuedDate(existing?.issued_date ?? '');
-    setValidThruDate(existing?.valid_thru_date ?? '');
+    setIssuedDate(existing?.issued_date ? isoToDisplayDMY(existing.issued_date) : '');
+    setValidThruDate(existing?.valid_thru_date ? isoToDisplayDMY(existing.valid_thru_date) : '');
     setPhotoFront(existing?.photo_front_path ?? null);
     setPhotoBack(existing?.photo_back_path ?? null);
   };
@@ -163,8 +160,9 @@ export default function PersonalDocumentsScreen() {
         personalIdNumber: editingType === 'personal_id' ? personalIdNumber : null,
         address: editingType === 'personal_id' ? address : null,
         issuedBy: editingType === 'passport' || editingType === 'musician_license' ? issuedBy : null,
-        issuedDate: editingType === 'passport' ? issuedDate : null,
-        validThruDate,
+        issuedDate:
+          editingType === 'passport' ? (issuedDate.trim() ? displayDMYToIso(issuedDate) : null) : null,
+        validThruDate: validThruDate.trim() ? displayDMYToIso(validThruDate) : null,
         photoFrontPath: photoFront,
         photoBackPath: editingType === 'personal_id' ? photoBack : null,
       });
@@ -243,7 +241,7 @@ export default function PersonalDocumentsScreen() {
             onPress={() => setEditingType(null)}
           >
             <Text style={{ color: colors.textMuted, fontSize: 15, fontWeight: '600' }}>
-              ← Cancel
+              ← {tr('Cancel', 'Otkaži')}
             </Text>
           </TouchableOpacity>
           <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }}>
@@ -261,14 +259,14 @@ export default function PersonalDocumentsScreen() {
             ]}
           >
             <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-              {isPersonalId ? 'Document photos (front & back)' : 'Document photo (1 photo)'}
+              {isPersonalId ? tr('Document photos (front & back)', 'Slike dokumenta (prednja i zadnja strana)') : tr('Document photo (1 photo)', 'Slika dokumenta (1 slika)')}
             </Text>
 
             <View style={styles.photoRow}>
               {/* Front / Single photo slot */}
               <View style={{ flex: 1, gap: 8 }}>
                 <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
-                  {isPersonalId ? 'Front side' : 'Photo'}
+                  {isPersonalId ? tr('Front side', 'Prednja strana') : tr('Photo', 'Fotografija')}
                 </Text>
                 {photoFront ? (
                   <View style={styles.photoPreviewWrap}>
@@ -289,7 +287,7 @@ export default function PersonalDocumentsScreen() {
                     >
                       <Camera size={14} color={primitives.cyan300} />
                       <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                        Camera
+                        {tr('Camera', 'Kamera')}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -298,7 +296,7 @@ export default function PersonalDocumentsScreen() {
                       style={[styles.photoPickBtn, { backgroundColor: primitives.violet900 }]}
                     >
                       <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
-                        Library
+                        {tr('Library', 'Galerija')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -309,7 +307,7 @@ export default function PersonalDocumentsScreen() {
               {isPersonalId ? (
                 <View style={{ flex: 1, gap: 8 }}>
                   <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
-                    Back side
+                    {tr('Back side', 'Zadnja strana')}
                   </Text>
                   {photoBack ? (
                     <View style={styles.photoPreviewWrap}>
@@ -352,11 +350,11 @@ export default function PersonalDocumentsScreen() {
           {/* Passport Name */}
           {isPassport ? (
             <View style={styles.field}>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>Full name</Text>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>{tr('Full name', 'Ime i prezime')}</Text>
               <TextInput
                 value={fullName}
                 onChangeText={setFullName}
-                placeholder="Full name as printed on passport"
+                placeholder={tr('Full name as printed on passport', 'Ime i prezime kao u pasošu')}
                 placeholderTextColor={colors.textMuted}
                 style={[
                   styles.input,
@@ -374,10 +372,10 @@ export default function PersonalDocumentsScreen() {
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>
               {isPassport
-                ? 'Passport number'
+                ? tr('Passport number', 'Broj pasoša')
                 : isPersonalId
-                ? 'ID number'
-                : 'License number'}
+                ? tr('ID number', 'Broj lične karte')
+                : tr('License number', 'Broj licence')}
             </Text>
             <TextInput
               value={documentNumber}
@@ -471,10 +469,10 @@ export default function PersonalDocumentsScreen() {
               >
                 <TextInput
                   value={issuedDate}
-                  onChangeText={(txt) => setIssuedDate(formatTypedIsoDate(txt))}
-                  placeholder="YYYY-MM-DD"
+                  onChangeText={(txt) => setIssuedDate(formatDateInputDMY(txt))}
+                  placeholder="DD/MM/YYYY"
                   placeholderTextColor={colors.textMuted}
-                  keyboardType="numbers-and-punctuation"
+                  keyboardType="number-pad"
                   maxLength={10}
                   returnKeyType="done"
                   style={{
@@ -514,10 +512,10 @@ export default function PersonalDocumentsScreen() {
             >
               <TextInput
                 value={validThruDate}
-                onChangeText={(txt) => setValidThruDate(formatTypedIsoDate(txt))}
-                placeholder="YYYY-MM-DD"
+                onChangeText={(txt) => setValidThruDate(formatDateInputDMY(txt))}
+                placeholder="DD/MM/YYYY"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="numbers-and-punctuation"
+                keyboardType="number-pad"
                 maxLength={10}
                 returnKeyType="done"
                 style={{
@@ -589,12 +587,12 @@ export default function PersonalDocumentsScreen() {
           title={datePickerTarget === 'issued' ? 'Date issued' : 'Valid thru date'}
           startDate={(() => {
             const candidate = datePickerTarget === 'issued' ? issuedDate : validThruDate;
-            return ISO_DATE_RE.test(candidate) ? candidate : new Date().toISOString().slice(0, 10);
+            return displayDMYToIso(candidate) ?? new Date().toISOString().slice(0, 10);
           })()}
           onClose={() => setDatePickerTarget(null)}
           onConfirm={({ startDate }) => {
-            if (datePickerTarget === 'issued') setIssuedDate(startDate);
-            else setValidThruDate(startDate);
+            if (datePickerTarget === 'issued') setIssuedDate(isoToDisplayDMY(startDate));
+            else setValidThruDate(isoToDisplayDMY(startDate));
           }}
         />
       </SafeAreaView>

@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Calendar as CalendarIcon, MapPin, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BandFileIcon } from '@/components/BandTimeIcons';
 import { DatePickerModal } from '@/components/DatePickerModal';
 import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
@@ -21,6 +21,12 @@ import { fetchBandDirectory } from '@/api/phase1';
 import { createPollWithOptions } from '@/api/phase2';
 import { fetchBandFiles, uploadBandFile } from '@/api/files';
 import { encodePollAttachments } from '@/lib/files';
+import {
+  displayDMYToIso,
+  formatDateInputDMY,
+  formatTimeInput,
+  isoToDisplayDMY,
+} from '@/lib/inputMasks';
 import { queryKeys } from '@/lib/queryKeys';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 
@@ -33,6 +39,7 @@ interface OptionDraft {
 
 export default function NewPollScreen() {
   const { colors } = useTheme();
+  const { tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -44,13 +51,12 @@ export default function NewPollScreen() {
   const [locationName, setLocationName] = useState('');
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
   const [filePickerOpen, setFilePickerOpen] = useState(false);
-  const [minAttendance, setMinAttendance] = useState('3');
   const [requiredIds, setRequiredIds] = useState<string[]>([]);
   const [datePickerOptionIdx, setDatePickerOptionIdx] = useState<number | null>(null);
   const [options, setOptions] = useState<OptionDraft[]>([
     {
       label: 'Evening rehearsal 1',
-      dateStr: defaultDay1,
+      dateStr: isoToDisplayDMY(defaultDay1),
       startTime: '19:00',
       endTime: '22:00',
     },
@@ -91,7 +97,7 @@ export default function NewPollScreen() {
       }
       setSelectedFileIds((prev) => (prev.includes(uploaded.id) ? prev : [...prev, uploaded.id]));
     },
-    onError: (err: Error) => Alert.alert('Upload failed', err.message),
+    onError: (err: Error) => Alert.alert(tr('Upload failed', 'Otpremanje nije uspelo'), err.message),
   });
 
   const toggleAttachedFile = (fileId: string) => {
@@ -114,16 +120,17 @@ export default function NewPollScreen() {
 
   const addOption = () => {
     const last = options[options.length - 1];
-    const baseDate = last?.dateStr ? new Date(`${last.dateStr}T12:00:00`) : new Date();
+    const lastIso = last?.dateStr ? displayDMYToIso(last.dateStr) : null;
+    const baseDate = lastIso ? new Date(`${lastIso}T12:00:00`) : new Date();
     baseDate.setDate(baseDate.getDate() + 1);
-    const nextDate = Number.isNaN(baseDate.getTime())
+    const nextIso = Number.isNaN(baseDate.getTime())
       ? new Date(Date.now() + (options.length + 4) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
       : baseDate.toISOString().slice(0, 10);
     setOptions((prev) => [
       ...prev,
       {
         label: `Time slot ${prev.length + 1}`,
-        dateStr: nextDate,
+        dateStr: isoToDisplayDMY(nextIso),
         startTime: '19:00',
         endTime: '22:00',
       },
@@ -132,7 +139,7 @@ export default function NewPollScreen() {
 
   const addSameDayTimeSlot = () => {
     const last = options[options.length - 1];
-    const sameDate = last?.dateStr || defaultDay1;
+    const sameDate = last?.dateStr || isoToDisplayDMY(defaultDay1);
     // Suggest a different time window on the same day
     const lastStartHour = parseInt((last?.startTime || '19:00').split(':')[0] ?? '19', 10);
     const nextStartHour = lastStartHour >= 18 ? Math.max(10, lastStartHour - 3) : Math.min(20, lastStartHour + 3);
@@ -160,13 +167,16 @@ export default function NewPollScreen() {
       if (options.length < 1) throw new Error('Add at least 1 date option');
 
       const tz = activeBand?.band.default_time_zone ?? 'UTC';
-      const parsedMin = parseInt(minAttendance, 10);
       const trimmedLocation = locationName.trim() || null;
 
       const formattedOptions = options.map((o) => {
         if (!o.label.trim()) throw new Error('Every option must have a label');
-        const startAt = new Date(`${o.dateStr}T${o.startTime}:00`).toISOString();
-        const endAt = new Date(`${o.dateStr}T${o.endTime}:00`).toISOString();
+        const isoDate = displayDMYToIso(o.dateStr);
+        if (!isoDate) {
+          throw new Error(`Enter a valid date (DD/MM/YYYY) for "${o.label}"`);
+        }
+        const startAt = new Date(`${isoDate}T${o.startTime}:00`).toISOString();
+        const endAt = new Date(`${isoDate}T${o.endTime}:00`).toISOString();
         if (new Date(endAt) <= new Date(startAt)) {
           throw new Error(`End time must be after start time for "${o.label}"`);
         }
@@ -186,7 +196,7 @@ export default function NewPollScreen() {
         description: encodePollAttachments(undefined, selectedFileIds),
         pollType: 'date_time',
         votingMode: 'availability',
-        minAttendance: Number.isFinite(parsedMin) && parsedMin >= 1 ? parsedMin : null,
+        minAttendance: requiredIds.length > 0 ? requiredIds.length : null,
         resultsVisibility: 'live',
         allowVoteChanges: true,
         options: formattedOptions,
@@ -201,7 +211,7 @@ export default function NewPollScreen() {
       }
       router.replace(`/poll/${poll.id}`);
     },
-    onError: (err: Error) => Alert.alert('Could not create poll', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not create poll', 'Nije moguće napraviti glasanje'), err.message),
   });
 
   return (
@@ -211,26 +221,26 @@ export default function NewPollScreen() {
           <View style={styles.topBar}>
             <Pressable onPress={() => router.back()} hitSlop={10}>
               <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: '600' }}>
-                Cancel
+                {tr('Cancel', 'Otkaži')}
               </Text>
             </Pressable>
             <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }}>
-              New poll
+              {tr('New poll', 'Novo glasanje')}
             </Text>
             <Pressable onPress={() => createMutation.mutate(false)} hitSlop={10}>
               <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-                Draft
+                {tr('Draft', 'Nacrt')}
               </Text>
             </Pressable>
           </View>
 
           {/* Poll title* */}
           <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Poll title*</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Poll title*', 'Naslov glasanja*')}</Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="Add poll title"
+              placeholder={tr('Add poll title', 'Unesi naslov glasanja')}
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -251,7 +261,7 @@ export default function NewPollScreen() {
             ]}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
-              Date & time options
+              {tr('Date & time options', 'Opcije datuma i vremena')}
             </Text>
 
             {options.map((opt, idx) => (
@@ -266,7 +276,7 @@ export default function NewPollScreen() {
                   <TextInput
                     value={opt.label}
                     onChangeText={(val) => updateOption(idx, { label: val })}
-                    placeholder={`${idx + 1}. Option label`}
+                    placeholder={`${idx + 1}. ${tr('Option label', 'Naziv opcije')}`}
                     placeholderTextColor={colors.textMuted}
                     style={[
                       styles.optInput,
@@ -280,7 +290,7 @@ export default function NewPollScreen() {
                       style={[styles.removeOptBtn, { backgroundColor: primitives.coral900 }]}
                     >
                       <Text style={{ color: primitives.coral400, fontSize: 11, fontWeight: '700' }}>
-                        Remove
+                        {tr('Remove', 'Ukloni')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -298,9 +308,11 @@ export default function NewPollScreen() {
                   >
                     <TextInput
                       value={opt.dateStr}
-                      onChangeText={(val) => updateOption(idx, { dateStr: val })}
-                      placeholder="YYYY-MM-DD"
+                      onChangeText={(val) => updateOption(idx, { dateStr: formatDateInputDMY(val) })}
+                      placeholder="DD/MM/YYYY"
                       placeholderTextColor={colors.textMuted}
+                      keyboardType="number-pad"
+                      maxLength={10}
                       style={[styles.dateText, { color: colors.textPrimary }]}
                     />
                     <Pressable
@@ -313,9 +325,11 @@ export default function NewPollScreen() {
                   </View>
                   <TextInput
                     value={opt.startTime}
-                    onChangeText={(val) => updateOption(idx, { startTime: val })}
-                    placeholder="19:00"
+                    onChangeText={(val) => updateOption(idx, { startTime: formatTimeInput(val) })}
+                    placeholder="HH:MM"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={5}
                     style={[
                       styles.smallInput,
                       {
@@ -328,9 +342,11 @@ export default function NewPollScreen() {
                   />
                   <TextInput
                     value={opt.endTime}
-                    onChangeText={(val) => updateOption(idx, { endTime: val })}
-                    placeholder="22:00"
+                    onChangeText={(val) => updateOption(idx, { endTime: formatTimeInput(val) })}
+                    placeholder="HH:MM"
                     placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={5}
                     style={[
                       styles.smallInput,
                       {
@@ -358,7 +374,7 @@ export default function NewPollScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
-                  + Same day, new time
+                  + {tr('Same day, new time', 'Isti dan, novo vreme')}
                 </Text>
               </Pressable>
               <Pressable
@@ -373,7 +389,7 @@ export default function NewPollScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}>
-                  + Add date
+                  + {tr('Add date', 'Dodaj datum')}
                 </Text>
               </Pressable>
             </View>
@@ -390,15 +406,15 @@ export default function NewPollScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MapPin size={16} color={primitives.cyan300} />
                 <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-                  Location
+                  {tr('Location', 'Lokacija')}
                 </Text>
               </View>
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>Optional</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>{tr('Optional', 'Opciono')}</Text>
             </View>
             <TextInput
               value={locationName}
               onChangeText={setLocationName}
-              placeholder="Add location"
+              placeholder={tr('Add location', 'Dodaj lokaciju')}
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -422,7 +438,7 @@ export default function NewPollScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <BandFileIcon size={16} color={primitives.yellow500} />
                 <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-                  Add file
+                  {tr('Add file', 'Dodaj fajl')}
                 </Text>
               </View>
               <Pressable
@@ -437,13 +453,16 @@ export default function NewPollScreen() {
                 }}
               >
                 <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                  {selectedFiles.length > 0 ? 'Edit' : 'Attach +'}
+                  {selectedFiles.length > 0 ? tr('Edit', 'Izmeni') : tr('Attach +', 'Priloži +')}
                 </Text>
               </Pressable>
             </View>
             {selectedFiles.length === 0 ? (
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                Optional — attach a demo, rider, chart, or photo from Band Files or your phone.
+                {tr(
+                  'Optional — attach a demo, rider, chart, or photo from Band Files or your phone.',
+                  'Opciono — priloži demo, rajder, note ili sliku iz Fajlova benda ili sa telefona.'
+                )}
               </Text>
             ) : (
               <View style={{ gap: 6 }}>
@@ -478,67 +497,63 @@ export default function NewPollScreen() {
             )}
           </View>
 
-          {/* Voting Rules Card matching Figma 04.3 */}
+          {/* Mandatory Members Card (replaces numeric minimum attendance) */}
           <View
             style={[
               styles.card,
               { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
             ]}
           >
-            <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-              Voting rules
+            <View style={styles.ruleRow}>
+              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
+                {tr('Mandatory members', 'Obavezni članovi')}
+              </Text>
+              <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
+                {requiredIds.length === 0 ? tr('Optional', 'Opciono') : `${requiredIds.length} ${tr('mandatory', 'obaveznih')}`}
+              </Text>
+            </View>
+            <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 17 }}>
+              {tr(
+                'Select band members who must be available for this event. Unselected members are optional — if they decline, the event can still be confirmed.',
+                'Izaberi članove benda koji moraju biti slobodni za ovaj događaj. Neizabrani članovi su opcioni — ako odbiju, događaj se i dalje može potvrditi.'
+              )}
             </Text>
 
-            <View style={styles.ruleRow}>
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>Minimum attendance</Text>
-              <TextInput
-                value={minAttendance}
-                onChangeText={setMinAttendance}
-                keyboardType="number-pad"
-                style={[
-                  styles.miniNumInput,
-                  {
-                    backgroundColor: colors.bgElevated,
-                    borderColor: colors.borderDefault,
-                    color: colors.textPrimary,
-                  },
-                ]}
-              />
-            </View>
-
             {members.length > 0 ? (
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.textMuted, fontSize: 12 }}>Required members</Text>
-                <View style={styles.chipRow}>
-                  {members.map((m) => {
-                    const selected = requiredIds.includes(m.user_id);
-                    return (
-                      <Pressable
-                        key={m.user_id}
-                        onPress={() => toggleRequired(m.user_id)}
-                        style={[
-                          styles.smallChip,
-                          {
-                            backgroundColor: selected ? primitives.magenta900 : colors.bgElevated,
-                            borderColor: selected ? colors.brandPrimary : colors.borderSubtle,
-                          },
-                        ]}
+              <View style={styles.chipRow}>
+                {members.map((m) => {
+                  const selected = requiredIds.includes(m.user_id);
+                  return (
+                    <Pressable
+                      key={m.user_id}
+                      onPress={() => toggleRequired(m.user_id)}
+                      style={[
+                        styles.smallChip,
+                        {
+                          backgroundColor: selected ? primitives.cyan900 : colors.bgElevated,
+                          borderColor: selected ? primitives.cyan400 : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: selected ? primitives.cyan300 : colors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}
                       >
-                        <Text
-                          style={{
-                            color: selected ? primitives.magenta300 : colors.textSecondary,
-                            fontSize: 11,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {m.first_name} {m.last_name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                        {selected ? '✓ ' : ''}
+                        {m.first_name} {m.last_name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            ) : null}
+            ) : (
+              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                No active band members found.
+              </Text>
+            )}
           </View>
 
           {/* Glowing Magenta→Violet CTA (Figma 04.3) */}
@@ -553,7 +568,7 @@ export default function NewPollScreen() {
               style={[styles.publishCta, createMutation.isPending && { opacity: 0.7 }]}
             >
               <Text style={styles.publishCtaText}>
-                {createMutation.isPending ? 'Publishing...' : 'Publish poll and notify band'}
+                {createMutation.isPending ? tr('Publishing...', 'Objavljivanje...') : tr('Publish poll and notify band', 'Objavi glasanje i obavesti bend')}
               </Text>
             </LinearGradient>
           </Pressable>
@@ -569,13 +584,13 @@ export default function NewPollScreen() {
         }
         startDate={
           datePickerOptionIdx !== null && options[datePickerOptionIdx]
-            ? options[datePickerOptionIdx].dateStr
+            ? displayDMYToIso(options[datePickerOptionIdx].dateStr) ?? defaultDay1
             : defaultDay1
         }
         onClose={() => setDatePickerOptionIdx(null)}
         onConfirm={({ startDate: picked }) => {
           if (datePickerOptionIdx !== null) {
-            updateOption(datePickerOptionIdx, { dateStr: picked });
+            updateOption(datePickerOptionIdx, { dateStr: isoToDisplayDMY(picked) });
           }
         }}
       />

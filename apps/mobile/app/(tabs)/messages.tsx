@@ -19,7 +19,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Pencil, Trash2, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { MESSAGE_REACTION_EMOJIS, MessageThreadView } from '@/components/MessageThreadView';
@@ -42,7 +42,6 @@ import {
 } from '@/lib/archivedChatsStorage';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { ChatMessage } from '@/types/database';
 
@@ -51,6 +50,7 @@ type ChannelFilter = 'announcements' | 'general' | 'events';
 export default function MessagesScreen() {
   const { colors } = useTheme();
   const { user, activeBand, activeBandId } = useBandContext();
+  const { t, tr } = useI18n();
   const router = useRouter();
   const [isFocused, setIsFocused] = useState(false);
   useFocusEffect(
@@ -69,6 +69,8 @@ export default function MessagesScreen() {
   const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [reactingAnnouncement, setReactingAnnouncement] = useState<ChatMessage | null>(null);
+  const [customEmoji, setCustomEmoji] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const announcementsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -394,11 +396,11 @@ export default function MessagesScreen() {
             style={{ alignSelf: 'flex-start', paddingVertical: 2 }}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
           <View style={styles.headerRow}>
-            <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.messages.title}</Text>
+            <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.messages.title}</Text>
             <View style={styles.headerRight}>
               {unreadAlerts > 0 ? (
                 <Pressable
@@ -440,22 +442,24 @@ export default function MessagesScreen() {
                   id: 'announcements',
                   label:
                     announcementsConv && announcementsConv.unread_count > 0
-                      ? `Announcements (${announcementsConv.unread_count})`
-                      : 'Announcements',
+                      ? `${t.messages.announcements} (${announcementsConv.unread_count})`
+                      : t.messages.announcements,
                   hasUnread: (announcementsConv?.unread_count ?? 0) > 0,
                 },
                 {
                   id: 'general',
                   label:
                     generalConv && generalConv.unread_count > 0
-                      ? `General (${generalConv.unread_count})`
-                      : 'General',
+                      ? `${tr('General', 'Opšte')} (${generalConv.unread_count})`
+                      : tr('General', 'Opšte'),
                   hasUnread: (generalConv?.unread_count ?? 0) > 0,
                 },
                 {
                   id: 'events',
                   label:
-                    activeEventConvs.length > 0 ? `Events (${activeEventConvs.length})` : 'Events',
+                    activeEventConvs.length > 0
+                      ? `${tr('Events', 'Događaji')} (${activeEventConvs.length})`
+                      : tr('Events', 'Događaji'),
                   hasUnread: activeEventConvs.some((c) => (c.unread_count ?? 0) > 0),
                 },
               ] as const
@@ -510,7 +514,7 @@ export default function MessagesScreen() {
               ]}
             >
               <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-                Join or create a band to open private band channels.
+                {tr('Join or create a band to open private band channels.', 'Pridruži se bendu ili napravi novi da otvoriš kanale.')}
               </Text>
             </View>
           ) : isLoading ? (
@@ -523,9 +527,9 @@ export default function MessagesScreen() {
               ]}
             >
               <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-                Could not load band channels.
+                {tr('Could not load band channels.', 'Nije moguće učitati kanale benda.')}
               </Text>
-              <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+              <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
             </View>
           ) : channelTab === 'events' ? (
             /* Events discussion thread list (linked members only, newest first, swipe to archive) */
@@ -549,20 +553,26 @@ export default function MessagesScreen() {
                 >
                   <Text style={{ color: colors.textMuted, fontSize: 13 }}>
                     {archivedEventConvs.length > 0
-                      ? 'All your event chats are archived.'
-                      : 'No event discussions yet. Event chats appear here for events you are linked to.'}
+                      ? tr('All your event chats are archived.', 'Svi razgovori događaja su arhivirani.')
+                      : tr(
+                          'No event discussions yet. Event chats appear here for events you are linked to.',
+                          'Još nema razgovora za događaje. Ovde se prikazuju razgovori događaja u kojima učestvuješ.'
+                        )}
                   </Text>
                 </View>
               ) : (
                 <>
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    Swipe left on a chat to archive it. Newest messages appear on top.
+                    {tr(
+                      'Swipe left on a chat to archive it. Newest messages appear on top.',
+                      'Prevuci ulevo da arhiviraš razgovor. Najnovije poruke su na vrhu.'
+                    )}
                   </Text>
                   {activeEventConvs.map((conv) => (
                     <SwipeActionCard
                       key={conv.conversation_id}
                       rightAction={{
-                        label: 'Archive',
+                        label: tr('Archive', 'Arhiviraj'),
                         backgroundColor: primitives.amber900,
                         textColor: primitives.amber400,
                         icon: <Archive size={17} color={primitives.amber400} />,
@@ -579,7 +589,7 @@ export default function MessagesScreen() {
                         <View style={styles.rowBetween}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                             <Text style={{ color: colors.brandSecondary, fontSize: 11, fontWeight: '700' }}>
-                              Event discussion
+                              {tr('Event discussion', 'Razgovor događaja')}
                             </Text>
                             {(conv.unread_count ?? 0) > 0 ? (
                               <View
@@ -599,10 +609,10 @@ export default function MessagesScreen() {
                           ) : null}
                         </View>
                         <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-                          {conv.title ?? 'Event thread'}
+                          {conv.title ?? tr('Event thread', 'Tema događaja')}
                         </Text>
                         <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={2}>
-                          {conv.last_message_body ?? 'Tap to open event discussion.'}
+                          {conv.last_message_body ?? tr('Tap to open event discussion.', 'Dodirni da otvoriš razgovor događaja.')}
                         </Text>
                       </Pressable>
                     </SwipeActionCard>
@@ -629,7 +639,7 @@ export default function MessagesScreen() {
                   >
                     <Archive size={13} color={colors.textMuted} />
                     <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                      {showArchivedEvents ? 'Hide' : 'Show'} archived ({archivedEventConvs.length})
+                      {showArchivedEvents ? tr('Hide', 'Sakrij') : tr('Show', 'Prikaži')} {tr('archived', 'arhivirano')} ({archivedEventConvs.length})
                     </Text>
                   </Pressable>
 
@@ -638,7 +648,7 @@ export default function MessagesScreen() {
                         <SwipeActionCard
                           key={`archived-${conv.conversation_id}`}
                           leftAction={{
-                            label: 'Unarchive',
+                            label: tr('Unarchive', 'Vrati'),
                             backgroundColor: primitives.cyan900,
                             textColor: primitives.cyan300,
                             icon: <ArchiveRestore size={17} color={primitives.cyan300} />,
@@ -658,7 +668,7 @@ export default function MessagesScreen() {
                           >
                             <View style={styles.rowBetween}>
                               <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
-                                Archived event chat • Swipe right to restore
+                                {tr('Archived event chat • Swipe right to restore', 'Arhiviran razgovor • Prevuci udesno za vraćanje')}
                               </Text>
                               {conv.last_message_at ? (
                                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
@@ -699,7 +709,7 @@ export default function MessagesScreen() {
                       style={{ color: primitives.cyan300, fontSize: 12, fontWeight: '700' }}
                       numberOfLines={1}
                     >
-                      System: {openPoll.title} is open → Tap to vote
+                      {tr('System:', 'Sistem:')} {openPoll.title} {tr('is open → Tap to vote', 'je otvoreno → Dodirni za glasanje')}
                     </Text>
                   </Pressable>
                 ) : null
@@ -729,7 +739,10 @@ export default function MessagesScreen() {
               >
                 {channelTab === 'announcements' && isAdmin && visibleFeedMessages.length > 0 ? (
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    Swipe left on an announcement to edit or delete.
+                    {tr(
+                      'Swipe left on an announcement to edit or delete.',
+                      'Prevuci obaveštenje ulevo za izmenu ili brisanje.'
+                    )}
                   </Text>
                 ) : null}
 
@@ -743,25 +756,41 @@ export default function MessagesScreen() {
                     ]}
                   >
                     <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                      No announcements yet.
+                      {tr('No announcements yet.', 'Još nema obaveštenja.')}
                     </Text>
                   </View>
                 ) : (
                   visibleFeedMessages.map((msg) => {
                     const isMine = msg.sender_id === userId;
                     const senderName = isMine
-                      ? 'You'
+                      ? tr('You', 'Ti')
                       : msg.sender
                       ? `${msg.sender.first_name} ${msg.sender.last_name}`.trim()
-                      : 'Bandmate';
+                      : tr('Bandmate', 'Član benda');
                     const timeStr = new Date(msg.created_at).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
                     });
                     const canSwipeManageAnnouncement = channelTab === 'announcements' && isAdmin;
 
+                    const groupedAnnReactions = Array.from(
+                      (msg.reactions ?? []).reduce((acc, r) => {
+                        const prev = acc.get(r.emoji) ?? { count: 0, active: false };
+                        acc.set(r.emoji, {
+                          count: prev.count + 1,
+                          active: prev.active || r.user_id === userId,
+                        });
+                        return acc;
+                      }, new Map<string, { count: number; active: boolean }>())
+                    );
+
                     const card = (
-                      <View
+                      <Pressable
+                        onLongPress={() => {
+                          setCustomEmoji('');
+                          setReactingAnnouncement(msg);
+                        }}
+                        delayLongPress={260}
                         style={[
                           styles.bubbleCard,
                           {
@@ -794,7 +823,7 @@ export default function MessagesScreen() {
                                 }}
                               >
                                 <Text style={{ color: primitives.yellow300, fontSize: 9.5, fontWeight: '700' }}>
-                                  edited
+                                  {tr('edited', 'izmenjeno')}
                                 </Text>
                               </View>
                             ) : null}
@@ -804,15 +833,9 @@ export default function MessagesScreen() {
                         <Text style={{ color: colors.textPrimary, fontSize: 13.5, lineHeight: 18 }}>
                           {msg.body}
                         </Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
-                          {MESSAGE_REACTION_EMOJIS.map((emoji) => {
-                            const count = (msg.reactions ?? []).filter(
-                              (r) => r.emoji === emoji
-                            ).length;
-                            const active = (msg.reactions ?? []).some(
-                              (r) => r.emoji === emoji && r.user_id === userId
-                            );
-                            return (
+                        {groupedAnnReactions.length > 0 ? (
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+                            {groupedAnnReactions.map(([emoji, info]) => (
                               <Pressable
                                 key={emoji}
                                 onPress={() => announcementReactionMutation.mutate({ msg, emoji })}
@@ -820,22 +843,21 @@ export default function MessagesScreen() {
                                   paddingHorizontal: 6,
                                   paddingVertical: 2,
                                   borderRadius: radii.full,
-                                  backgroundColor: active
+                                  backgroundColor: info.active
                                     ? 'rgba(232, 225, 56, 0.24)'
                                     : colors.bgElevated,
                                   borderWidth: 1,
-                                  borderColor: active ? primitives.yellow300 : 'transparent',
+                                  borderColor: info.active ? primitives.yellow300 : 'transparent',
                                 }}
                               >
                                 <Text style={{ fontSize: 11, color: colors.textPrimary }}>
-                                  {emoji}
-                                  {count > 0 ? ` ${count}` : ''}
+                                  {emoji} {info.count}
                                 </Text>
                               </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
+                            ))}
+                          </View>
+                        ) : null}
+                      </Pressable>
                     );
 
                     if (!canSwipeManageAnnouncement) {
@@ -892,8 +914,8 @@ export default function MessagesScreen() {
                     }
                     placeholder={
                       channelTab === 'announcements'
-                        ? 'Post band announcement...'
-                        : 'Message General chat...'
+                        ? tr('Post band announcement...', 'Objavi obaveštenje za bend...')
+                        : tr('Message General chat...', 'Napiši poruku u opštem četu...')
                     }
                     placeholderTextColor={colors.textMuted}
                     style={[styles.composerInput, { color: colors.textPrimary }]}
@@ -921,14 +943,14 @@ export default function MessagesScreen() {
                         fontWeight: '700',
                       }}
                     >
-                      {sendMutation.isPending ? '...' : 'Send'}
+                      {sendMutation.isPending ? '...' : t.messages.send}
                     </Text>
                   </Pressable>
                 </View>
               ) : channelTab === 'announcements' ? (
                 <View style={styles.readOnlyNote}>
                   <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                    Only band owners and admins can post to Announcements.
+                    {t.messages.announcementsReadOnly}
                   </Text>
                 </View>
               ) : null}
@@ -936,6 +958,115 @@ export default function MessagesScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+
+      {/* Long-Press Emoji Picker for Announcements */}
+      <Modal
+        visible={Boolean(reactingAnnouncement)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReactingAnnouncement(null)}
+      >
+        <ModalBackdrop align="center" onPress={() => setReactingAnnouncement(null)}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              borderRadius: 22,
+              borderWidth: 1,
+              padding: 16,
+              gap: 12,
+              backgroundColor: modalSurfaceColors.background,
+              borderColor: modalSurfaceColors.border,
+            }}
+          >
+            <View style={styles.rowBetween}>
+              <Text style={{ color: primitives.neutral50, fontSize: 15, fontWeight: '800' }}>
+                React to announcement
+              </Text>
+              <Pressable onPress={() => setReactingAnnouncement(null)} hitSlop={10}>
+                <X size={18} color={primitives.neutral400} />
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
+              {MESSAGE_REACTION_EMOJIS.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  onPress={() => {
+                    if (reactingAnnouncement) {
+                      announcementReactionMutation.mutate({ msg: reactingAnnouncement, emoji });
+                    }
+                    setReactingAnnouncement(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: radii.md,
+                    backgroundColor: modalSurfaceColors.inputBg,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <TextInput
+                value={customEmoji}
+                onChangeText={setCustomEmoji}
+                placeholder="Or pick any OS emoji..."
+                placeholderTextColor={primitives.neutral400}
+                maxLength={8}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  borderRadius: radii.md,
+                  borderWidth: 1,
+                  borderColor: modalSurfaceColors.subtleBorder,
+                  backgroundColor: modalSurfaceColors.inputBg,
+                  color: primitives.neutral50,
+                  paddingHorizontal: 12,
+                  fontSize: 14,
+                }}
+              />
+              <Pressable
+                disabled={!customEmoji.trim()}
+                onPress={() => {
+                  const chosen = customEmoji.trim();
+                  if (reactingAnnouncement && chosen) {
+                    announcementReactionMutation.mutate({
+                      msg: reactingAnnouncement,
+                      emoji: chosen,
+                    });
+                  }
+                  setCustomEmoji('');
+                  setReactingAnnouncement(null);
+                }}
+                style={{
+                  height: 40,
+                  paddingHorizontal: 14,
+                  borderRadius: radii.md,
+                  backgroundColor: customEmoji.trim()
+                    ? colors.brandPrimary
+                    : colors.bgInteractive,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    color: customEmoji.trim() ? primitives.white : colors.textMuted,
+                    fontSize: 12,
+                    fontWeight: '700',
+                  }}
+                >
+                  Add
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </ModalBackdrop>
+      </Modal>
 
       {/* Admin Modal: Edit Announcement */}
       <Modal

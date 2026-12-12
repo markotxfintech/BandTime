@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,16 +13,24 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchUserPrivacySettings } from '@/api/phase1';
+import { Camera, Pencil } from 'lucide-react-native';
+import {
+  fetchUserProfile,
+  fetchUserPrivacySettings,
+  removeProfileAvatar,
+  uploadProfileAvatar,
+} from '@/api/phase1';
+import { pickPhotoWithSourceChoice } from '@/lib/pickBandFile';
 import { supabase } from '@/lib/supabase';
 import { queryKeys } from '@/lib/queryKeys';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
-import { en } from '@/i18n/en';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
+import { PLANNED_LANGUAGES, SUPPORTED_LANGUAGES } from '@/i18n';
 import { primitives, radii, spacing } from '@/theme/tokens';
 
 export default function ProfilePrivacyScreen() {
   const { colors, preference, setPreference } = useTheme();
   const { user, signOut } = useBandContext();
+  const { language, setLanguage, t, tr } = useI18n();
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -30,9 +40,47 @@ export default function ProfilePrivacyScreen() {
     enabled: Boolean(user),
   });
 
+  const { data: profile } = useQuery({
+    queryKey: user ? queryKeys.profile(user.id) : ['noop-profile'],
+    queryFn: () => fetchUserProfile(user!.id),
+    enabled: Boolean(user),
+  });
+
   const [shareConflicts, setShareConflicts] = useState(false);
   const [keepAddressPrivate, setKeepAddressPrivate] = useState(true);
   const [criticalOverride, setCriticalOverride] = useState(true);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const handleUploadAvatar = async () => {
+    if (!user?.id) return;
+    try {
+      const picked = await pickPhotoWithSourceChoice();
+      if (!picked) return;
+      setUploadingAvatar(true);
+      await uploadProfileAvatar({
+        userId: user.id,
+        uri: picked.uri,
+        mimeType: picked.mimeType,
+      });
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(user.id) });
+    } catch (err) {
+      Alert.alert('Upload failed', err instanceof Error ? err.message : 'Error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!user?.id) return;
+    try {
+      await removeProfileAvatar(user.id);
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(user.id) });
+    } catch (err) {
+      Alert.alert('Could not remove photo', err instanceof Error ? err.message : 'Error');
+    }
+  };
 
   useEffect(() => {
     if (privacy) {
@@ -74,11 +122,89 @@ export default function ProfilePrivacyScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-            ← Back
+            ← {tr('Back', 'Nazad')}
           </Text>
         </Pressable>
 
-        <Text style={[styles.h1, { color: colors.textPrimary }]}>Settings and privacy</Text>
+        <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.privacy.title}</Text>
+
+        {/* Member Profile Photo Card */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
+            {tr('Profile photo', 'Profilna slika')}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Pressable
+              disabled={uploadingAvatar}
+              onPress={handleUploadAvatar}
+              style={{ position: 'relative' }}
+            >
+              <View
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  borderWidth: 2,
+                  borderColor: colors.brandSecondary,
+                  backgroundColor: colors.bgElevated,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {uploadingAvatar ? (
+                  <ActivityIndicator color={colors.brandSecondary} />
+                ) : profile?.avatar_path ? (
+                  <Image
+                    source={{ uri: profile.avatar_path }}
+                    style={{ width: '100%', height: '100%' }}
+                  />
+                ) : (
+                  <Camera size={22} color={colors.textMuted} />
+                )}
+              </View>
+              <View
+                style={{
+                  position: 'absolute',
+                  right: -2,
+                  bottom: -2,
+                  width: 24,
+                  height: 24,
+                  borderRadius: 12,
+                  backgroundColor: colors.brandSecondary,
+                  borderWidth: 2,
+                  borderColor: colors.bgSurface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Pencil size={12} color={primitives.neutral950} />
+              </View>
+            </Pressable>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
+                {profile
+                  ? `${profile.first_name} ${profile.last_name}`.trim() || tr('Musician', 'Muzičar')
+                  : tr('Musician', 'Muzičar')}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                {tr('Tap the circle to update your profile photo.', 'Dodirni krug da promeniš profilnu sliku.')}
+              </Text>
+              {profile?.avatar_path ? (
+                <Pressable onPress={handleRemoveAvatar} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                  <Text style={{ color: primitives.coral400, fontSize: 11.5, fontWeight: '700' }}>
+                    {tr('Remove photo', 'Ukloni sliku')}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        </View>
 
         {/* Personal Documents (Passport, Personal ID, Musician License) */}
         <Pressable
@@ -95,13 +221,16 @@ export default function ProfilePrivacyScreen() {
           <View style={styles.kvRow}>
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-                Visas &amp; touring
+                {tr('Visas & touring', 'Vize i turneje')}
               </Text>
               <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '800' }}>
-                Personal documents
+                {tr('Personal documents', 'Lična dokumenta')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                Passport, Personal ID (front &amp; back), and Musician license • Export &amp; audit log
+                {tr(
+                  'Passport, Personal ID (front & back), and Musician license • Export & audit log',
+                  'Pasoš, lična karta (obe strane) i licenca muzičara • Izvoz i evidencija'
+                )}
               </Text>
             </View>
             <Text style={{ color: colors.brandSecondary, fontSize: 16, fontWeight: '800' }}>
@@ -118,38 +247,74 @@ export default function ProfilePrivacyScreen() {
           ]}
         >
           <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}>
-            Display and units
+            {tr('Display and units', 'Prikaz i jedinice')}
           </Text>
 
           <Pressable onPress={cycleTheme} style={styles.kvRow}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Theme</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Theme', 'Tema')}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
               {preference === 'dark'
-                ? 'Dark violet (default)'
+                ? tr('Dark violet (default)', 'Tamno ljubičasta (podrazumevano)')
                 : preference === 'light'
-                ? 'Light studio'
-                : 'System default'}
+                ? tr('Light studio', 'Svetli studio')
+                : tr('System default', 'Sistemska')}
             </Text>
           </Pressable>
 
           <View style={styles.kvRow}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Time format</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Language / Jezik</Text>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {SUPPORTED_LANGUAGES.map((opt) => {
+                const active = language === opt.code;
+                return (
+                  <Pressable
+                    key={opt.code}
+                    onPress={() => void setLanguage(opt.code)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: radii.full,
+                      borderWidth: 1,
+                      backgroundColor: active ? colors.brandPrimary : colors.bgElevated,
+                      borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: active ? primitives.white : colors.textSecondary,
+                        fontSize: 11.5,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {opt.nativeLabel}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: -4 }}>
+            {tr('Coming soon:', 'Uskoro:')} {PLANNED_LANGUAGES.map((l) => l.nativeLabel).join(' • ')}
+          </Text>
+
+          <View style={styles.kvRow}>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Time format', 'Format vremena')}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-              24-hour • Local
+              {tr('24-hour • Local', '24-časovni • Lokalno')}
             </Text>
           </View>
 
           <View style={styles.kvRow}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment weight</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Equipment weight', 'Težina opreme')}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-              Kilograms (kg)
+              {tr('Kilograms (kg)', 'Kilogrami (kg)')}
             </Text>
           </View>
 
           <View style={styles.kvRow}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Travel buffer warning</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Travel buffer warning', 'Upozorenje za vreme puta')}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-              30 min gap
+              {tr('30 min gap', '30 min razmaka')}
             </Text>
           </View>
         </View>
@@ -162,16 +327,16 @@ export default function ProfilePrivacyScreen() {
           ]}
         >
           <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700' }}>
-            Cross-band privacy
+            {tr('Cross-band privacy', 'Privatnost između bendova')}
           </Text>
 
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>
-                Share conflict indicator
+                {tr('Share conflict indicator', 'Deli indikator konflikta')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Show generic busy flag only (no details)
+                {tr('Show generic busy flag only (no details)', 'Prikaži samo opštu oznaku zauzetosti (bez detalja)')}
               </Text>
             </View>
             <Switch
@@ -185,10 +350,10 @@ export default function ProfilePrivacyScreen() {
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>
-                Keep address private
+                {tr('Keep address private', 'Zadrži adresu privatnom')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Hidden from all band members
+                {tr('Hidden from all band members', 'Sakriveno od svih članova benda')}
               </Text>
             </View>
             <Switch
@@ -202,10 +367,10 @@ export default function ProfilePrivacyScreen() {
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>
-                Critical alerts override
+                {tr('Critical alerts override', 'Hitna obaveštenja uvek uključena')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Always notify for cancellations & invites
+                {tr('Always notify for cancellations & invites', 'Uvek obavesti za otkazivanja i pozivnice')}
               </Text>
             </View>
             <Switch
@@ -221,7 +386,7 @@ export default function ProfilePrivacyScreen() {
             style={[styles.prefLinkRow, { borderTopColor: colors.borderSubtle }]}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
-              Configure per-band notification rules →
+              {tr('Configure per-band notification rules →', 'Podesi obaveštenja po bendu →')}
             </Text>
           </Pressable>
         </View>
@@ -236,12 +401,12 @@ export default function ProfilePrivacyScreen() {
             ]}
           >
             <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-              Export data
+              {tr('Export data', 'Izvezi podatke')}
             </Text>
           </Pressable>
           <Pressable onPress={signOut} style={styles.logoutBtn}>
             <Text style={{ color: primitives.white, fontSize: 14, fontWeight: '800' }}>
-              {en.auth.logout}
+              {t.auth.logout}
             </Text>
           </Pressable>
         </View>

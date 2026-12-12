@@ -19,10 +19,9 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
 import { signInSchema } from '@/lib/validation';
-import { useTheme } from '@/providers/AppProviders';
+import { useI18n, useTheme } from '@/providers/AppProviders';
 import { BandTimeLogoFull, StageAuraBackdrop } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -31,6 +30,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 export default function SignInScreen() {
   const { colors, mode } = useTheme();
+  const { t, tr } = useI18n();
   const router = useRouter();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -127,7 +127,7 @@ export default function SignInScreen() {
 
   const handleOAuth = (provider: 'apple' | 'google') => {
     Alert.alert(
-      provider === 'apple' ? en.auth.continueApple : en.auth.continueGoogle,
+      provider === 'apple' ? t.auth.continueApple : t.auth.continueGoogle,
       'Social sign-in connects when OAuth provider keys are configured in Supabase Auth. Use email and password on local dev.'
     );
   };
@@ -157,7 +157,10 @@ export default function SignInScreen() {
               <BandTimeLogoFull scale={keyboardOpen ? 0.78 : 1} />
               {!keyboardOpen ? (
                 <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                  Structured rehearsal voting and unified scheduling for every band you play in.
+                  {tr(
+                    'Structured rehearsal voting and unified scheduling for every band you play in.',
+                    'Organizovano glasanje za probe i objedinjen raspored za svaki bend u kome sviraš.'
+                  )}
                 </Text>
               ) : null}
             </View>
@@ -165,7 +168,7 @@ export default function SignInScreen() {
             {/* Form Fields */}
             <View style={styles.form}>
               <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Email address</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Email address', 'Email adresa')}</Text>
                 <TextInput
                   value={email}
                   onChangeText={setEmail}
@@ -175,7 +178,7 @@ export default function SignInScreen() {
                   textContentType="emailAddress"
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
-                  placeholder="Your email"
+                  placeholder={tr('Your email', 'Tvoj email')}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
@@ -189,7 +192,7 @@ export default function SignInScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{tr('Password', 'Lozinka')}</Text>
                 <View
                   style={[
                     styles.passwordWrap,
@@ -209,7 +212,7 @@ export default function SignInScreen() {
                     textContentType={authMode === 'sign_in' ? 'password' : 'newPassword'}
                     returnKeyType="go"
                     onSubmitEditing={handleSubmit}
-                    placeholder="Your password"
+                    placeholder={tr('Your password', 'Tvoja lozinka')}
                     placeholderTextColor={colors.textMuted}
                     style={[styles.passwordInput, { color: colors.textPrimary }]}
                   />
@@ -232,7 +235,7 @@ export default function SignInScreen() {
               {authMode === 'sign_in' ? (
                 <Pressable onPress={handleForgotPassword} hitSlop={6} style={styles.forgotLink}>
                   <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '500' }}>
-                    {en.auth.forgotPassword}
+                    {t.auth.forgotPassword}
                   </Text>
                 </Pressable>
               ) : null}
@@ -240,7 +243,7 @@ export default function SignInScreen() {
               {/* Stage Neon Gradient Primary CTA with Magenta Glow */}
               <View style={styles.ctaGlow}>
                 <Button
-                  label={authMode === 'sign_in' ? en.auth.signInButton : en.auth.registerButton}
+                  label={authMode === 'sign_in' ? t.auth.signInButton : t.auth.registerButton}
                   variant="gradient"
                   loading={loading}
                   onPress={handleSubmit}
@@ -252,7 +255,7 @@ export default function SignInScreen() {
                 <>
                   <View style={styles.dividerRow}>
                     <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
-                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>or continue with</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>{tr('or continue with', 'ili nastavi putem')}</Text>
                     <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
                   </View>
 
@@ -269,7 +272,7 @@ export default function SignInScreen() {
                       ]}
                     >
                       <Text style={[styles.ssoLabel, { color: colors.textPrimary }]}>
-                        {en.auth.continueApple}
+                        {t.auth.continueApple}
                       </Text>
                     </Pressable>
 
@@ -285,7 +288,7 @@ export default function SignInScreen() {
                       ]}
                     >
                       <Text style={[styles.ssoLabel, { color: colors.textPrimary }]}>
-                        {en.auth.continueGoogle}
+                        {t.auth.continueGoogle}
                       </Text>
                     </Pressable>
                   </View>
@@ -299,8 +302,8 @@ export default function SignInScreen() {
                   >
                     <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '500' }}>
                       {authMode === 'sign_in'
-                        ? 'New to BandTime? Create an account'
-                        : 'Already have an account? Sign in'}
+                        ? tr('New to BandTime? Create an account', 'Novi si u BandTime-u? Napravi nalog')
+                        : tr('Already have an account? Sign in', 'Već imaš nalog? Prijavi se')}
                     </Text>
                   </Pressable>
                 </>
@@ -310,7 +313,7 @@ export default function SignInScreen() {
 
           {!keyboardOpen ? (
             <Text style={[styles.footerTagline, { color: colors.textPrimary }]}>
-              {en.brand.heroSubheadline}
+              {t.brand.heroSubheadline}
             </Text>
           ) : null}
         </ScrollView>

@@ -22,7 +22,7 @@ import {
   BandMemberIcon,
   BandSongIcon,
 } from '@/components/BandTimeIcons';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { BandSwitcherBar } from '@/components/BandSwitcherBar';
 import {
   fetchBandPolls,
@@ -36,12 +36,12 @@ import { fetchBandSetlists } from '@/api/phase4';
 import { fetchEventFileCounts } from '@/api/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { gradients, primitives, radii, spacing } from '@/theme/tokens';
 import type { RsvpStatus } from '@/types/database';
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands, activeBand, activeBandId, selectBand } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -135,7 +135,7 @@ export default function HomeScreen() {
         queryClient.invalidateQueries({ queryKey: queryKeys.userRoot(userId) });
       }
     },
-    onError: (err: Error) => Alert.alert('Could not update RSVP', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not update RSVP', 'Nije moguće sačuvati odgovor'), err.message),
   });
 
   const openPolls = useMemo(() => bandPolls.filter((p) => p.status === 'open'), [bandPolls]);
@@ -177,7 +177,7 @@ export default function HomeScreen() {
         >
           {/* Header matching Figma 02.2 */}
           <View style={styles.allHeaderRow}>
-            <Text style={[styles.allTitle, { color: colors.textPrimary }]}>All your bands</Text>
+            <Text style={[styles.allTitle, { color: colors.textPrimary }]}>{tr('All your bands', 'Svi tvoji bendovi')}</Text>
             <Pressable
               onPress={() => {
                 if (bands[0]) void selectBand(bands[0].band_id);
@@ -188,12 +188,15 @@ export default function HomeScreen() {
               ]}
             >
               <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
-                {bands.length} band{bands.length === 1 ? '' : 's'}
+                {bands.length} {tr(bands.length === 1 ? 'band' : 'bands', bands.length === 1 ? 'bend' : 'benda')}
               </Text>
             </Pressable>
           </View>
           <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: -8 }}>
-            Plan less. Play more. — unified schedule, votes and alerts.
+            {tr(
+              'Plan less. Play more. — unified schedule, votes and alerts.',
+              'Planiraj manje. Sviraj više. — objedinjeni raspored, glasanja i obaveštenja.'
+            )}
           </Text>
 
           {/* Conflict Alert Card (Figma 02.2 red-bordered card) */}
@@ -211,20 +214,23 @@ export default function HomeScreen() {
               <View style={styles.pillRow}>
                 <View style={[styles.solidPill, { backgroundColor: primitives.coral500 }]}>
                   <Text style={{ color: primitives.white, fontSize: 11, fontWeight: '700' }}>
-                    {highConflicts.length > 0 ? 'High conflict' : 'Schedule warning'}
+                    {highConflicts.length > 0 ? tr('High conflict', 'Visok konflikt') : tr('Schedule warning', 'Upozorenje rasporeda')}
                   </Text>
                 </View>
                 <View style={[styles.solidPill, { backgroundColor: colors.bgElevated }]}>
                   <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
-                    Private to you
+                    {tr('Private to you', 'Samo za tebe')}
                   </Text>
                 </View>
               </View>
               <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>
-                {conflicts.length} overlapping schedule item{conflicts.length === 1 ? '' : 's'}
+                {conflicts.length} {tr(`overlapping schedule item${conflicts.length === 1 ? '' : 's'}`, 'preklapanja u rasporedu')}
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
-                Cross-band or personal overlap detected. Other band admins see nothing.
+                {tr(
+                  'Cross-band or personal overlap detected. Other band admins see nothing.',
+                  'Otkriveno je preklapanje između bendova ili ličnih obaveza. Drugi admini to ne vide.'
+                )}
               </Text>
             </Pressable>
           ) : null}
@@ -256,7 +262,7 @@ export default function HomeScreen() {
               >
                 <Plus size={14} color={primitives.cyan300} />
                 <Text style={{ color: primitives.cyan300, fontSize: 13, fontWeight: '700' }}>
-                  New band
+                  {tr('New band', 'Novi bend')}
                 </Text>
               </Pressable>
             </View>
@@ -268,12 +274,13 @@ export default function HomeScreen() {
               ]}
             >
               <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700' }}>
-                You’re all set — waiting for a band invite
+                {tr('You’re all set — waiting for a band invite', 'Sve je spremno — čeka se pozivnica za bend')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
-                Once a band admin sends you an invite link, tap it to unlock band schedules, polls,
-                setlists, and channels. Meanwhile you can organize your personal gear and documents,
-                or create your own band.
+                {tr(
+                  'Once a band admin sends you an invite link, tap it to unlock band schedules, polls, setlists, and channels. Meanwhile you can organize your personal gear and documents, or create your own band.',
+                  'Kada ti admin benda pošalje pozivnicu, otvori je da otključaš raspored, glasanja, setliste i kanale benda. U međuvremenu možeš urediti svoju opremu i dokumenta, ili napraviti svoj bend.'
+                )}
               </Text>
               <Pressable onPress={() => router.push('/(auth)/create-band')}>
                 <LinearGradient
@@ -282,7 +289,7 @@ export default function HomeScreen() {
                   end={{ x: 1, y: 0 }}
                   style={styles.gradientCta}
                 >
-                  <Text style={styles.gradientCtaText}>{en.onboarding.createBandButton}</Text>
+                  <Text style={styles.gradientCtaText}>{t.onboarding.createBandButton}</Text>
                 </LinearGradient>
               </Pressable>
               <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -299,7 +306,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '700' }}>
-                    Personal Gear
+                    {tr('Personal Gear', 'Lična oprema')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -315,7 +322,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <Text style={{ color: colors.textPrimary, fontSize: 12.5, fontWeight: '700' }}>
-                    Documents
+                    {tr('Documents', 'Dokumenta')}
                   </Text>
                 </Pressable>
               </View>
@@ -324,7 +331,7 @@ export default function HomeScreen() {
 
           {/* Upcoming across bands (Figma 02.2 left color-bar cards) */}
           <Text style={{ color: colors.brandSecondary, fontSize: 13, fontWeight: '700' }}>
-            Upcoming across bands
+            {tr('Upcoming across bands', 'Predstojeće u svim bendovima')}
           </Text>
 
           {crossBandUpcoming.length === 0 ? (
@@ -335,7 +342,10 @@ export default function HomeScreen() {
               ]}
             >
               <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                No upcoming rehearsals, gigs, or busy blocks in the next 45 days.
+                {tr(
+                  'No upcoming rehearsals, gigs, or busy blocks in the next 45 days.',
+                  'Nema predstojećih proba, svirki ili zauzeća u narednih 45 dana.'
+                )}
               </Text>
             </View>
           ) : (
@@ -348,8 +358,8 @@ export default function HomeScreen() {
                   : colors.brandPrimary;
               const subtitle =
                 item.item_type === 'personal_event'
-                  ? `Personal • ${formatShortDate(item.start_at)} • ${formatTimeRange(item.start_at, item.end_at)}`
-                  : `${item.band_name ?? 'Band'} • ${formatShortDate(item.start_at)} • ${formatTimeRange(item.start_at, item.end_at)}`;
+                  ? `${tr('Personal', 'Lično')} • ${formatShortDate(item.start_at)} • ${formatTimeRange(item.start_at, item.end_at)}`
+                  : `${item.band_name ?? tr('Band', 'Bend')} • ${formatShortDate(item.start_at)} • ${formatTimeRange(item.start_at, item.end_at)}`;
 
               return (
                 <Pressable
@@ -444,8 +454,8 @@ export default function HomeScreen() {
             ]}
           >
             <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '700' }}>
-              {highConflicts.length > 0 ? 'High conflict:' : 'Conflict warning:'} {conflicts.length}{' '}
-              overlapping item{conflicts.length === 1 ? '' : 's'} (private to you) →
+              {highConflicts.length > 0 ? tr('High conflict:', 'Visok konflikt:') : tr('Conflict warning:', 'Upozorenje na konflikt:')}{' '}
+              {conflicts.length} {tr(`overlapping item${conflicts.length === 1 ? '' : 's'} (private to you)`, 'preklapanja (samo za tebe)')} →
             </Text>
           </Pressable>
         ) : null}
@@ -465,8 +475,8 @@ export default function HomeScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <Text style={styles.yellowEyebrow}>
-                    {idx === 0 ? 'Next event' : 'Upcoming event'} •{' '}
-                    {event.status === 'confirmed' ? 'Confirmed' : 'Tentative'}
+                    {idx === 0 ? tr('Next event', 'Sledeći događaj') : tr('Upcoming event', 'Predstojeći događaj')} •{' '}
+                    {event.status === 'confirmed' ? tr('Confirmed', 'Potvrđeno') : tr('Tentative', 'Okvirno')}
                   </Text>
                   {attachedFileCount > 0 ? (
                     <View
@@ -516,7 +526,7 @@ export default function HomeScreen() {
                         fontWeight: '700',
                       }}
                     >
-                      Going
+                      {tr('Going', 'Dolazim')}
                     </Text>
                     <Check size={12} color={primitives.emerald400} strokeWidth={3} />
                   </Pressable>
@@ -538,7 +548,7 @@ export default function HomeScreen() {
                         fontWeight: '700',
                       }}
                     >
-                      Maybe
+                      {tr('Maybe', 'Možda')}
                     </Text>
                   </Pressable>
 
@@ -559,13 +569,13 @@ export default function HomeScreen() {
                         fontWeight: '700',
                       }}
                     >
-                      Not going
+                      {tr('Not going', 'Ne dolazim')}
                     </Text>
                   </Pressable>
 
                   {totalParticipants > 0 ? (
                     <Text style={styles.yellowCount}>
-                      {goingCount}/{totalParticipants} going
+                      {goingCount}/{totalParticipants} {tr('going', 'dolazi')}
                     </Text>
                   ) : null}
                 </View>
@@ -574,10 +584,13 @@ export default function HomeScreen() {
           </View>
         ) : (
           <View style={styles.yellowHeroCard}>
-            <Text style={styles.yellowEyebrow}>Upcoming events • {activeBand.band.name}</Text>
-            <Text style={styles.yellowTitle}>No "Going" events yet</Text>
+            <Text style={styles.yellowEyebrow}>{tr('Upcoming events', 'Predstojeći događaji')} • {activeBand.band.name}</Text>
+            <Text style={styles.yellowTitle}>{tr('No "Going" events yet', 'Još nema potvrđenih događaja')}</Text>
             <Text style={styles.yellowMeta}>
-              Mark an upcoming event as Going in Calendar, or schedule a new one.
+              {tr(
+                'Mark an upcoming event as Going in Calendar, or schedule a new one.',
+                'Označi predstojeći događaj sa Dolazim u Kalendaru ili zakaži novi.'
+              )}
             </Text>
             <View style={styles.yellowFooterRow}>
               <Pressable
@@ -585,7 +598,7 @@ export default function HomeScreen() {
                 style={[styles.yellowGoingPill, { backgroundColor: primitives.neutral950 }]}
               >
                 <Text style={{ color: primitives.yellow300, fontSize: 12, fontWeight: '700' }}>
-                  Open Calendar
+                  {tr('Open Calendar', 'Otvori kalendar')}
                 </Text>
               </Pressable>
               <Pressable
@@ -598,7 +611,7 @@ export default function HomeScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.neutral950, fontSize: 12, fontWeight: '700' }}>
-                  {isAdmin ? '+ Schedule event' : '+ Propose date'}
+                  {isAdmin ? tr('+ Schedule event', '+ Zakaži događaj') : tr('+ Propose date', '+ Predloži termin')}
                 </Text>
               </Pressable>
             </View>
@@ -618,13 +631,15 @@ export default function HomeScreen() {
           <View style={styles.pillRow}>
             <View style={[styles.tagPill, { backgroundColor: primitives.cyan900 }]}>
               <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '700' }}>
-                {openPolls.length > 0 ? `Open poll${openPolls.length > 1 ? `s (${openPolls.length})` : ''}` : 'Polls'}
+                {openPolls.length > 0
+                  ? `${tr('Open poll', 'Otvoreno glasanje')}${openPolls.length > 1 ? ` (${openPolls.length})` : ''}`
+                  : t.polls.title}
               </Text>
             </View>
             {leadPoll ? (
               <View style={[styles.tagPill, { backgroundColor: primitives.yellow900 }]}>
                 <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '700' }}>
-                  {leadPoll.status === 'open' ? 'Preliminary' : leadPoll.status}
+                  {leadPoll.status === 'open' ? tr('Preliminary', 'U toku') : leadPoll.status}
                 </Text>
               </View>
             ) : null}
@@ -638,8 +653,10 @@ export default function HomeScreen() {
                 {leadPoll.title}
               </Text>
               <Text style={{ color: primitives.emerald500, fontSize: 12, fontWeight: '600' }}>
-                {en.brand.pollSubheadline}
-                {leadPoll.deadline_at ? ` • Closes ${formatShortDate(leadPoll.deadline_at)}` : ' • Open for votes'}
+                {t.brand.pollSubheadline}
+                {leadPoll.deadline_at
+                  ? ` • ${tr('Closes', 'Zatvara se')} ${formatShortDate(leadPoll.deadline_at)}`
+                  : ` • ${tr('Open for votes', 'Otvoreno za glasanje')}`}
               </Text>
               <Pressable
                 onPress={() => router.push(`/poll/${leadPoll.id}`)}
@@ -651,17 +668,17 @@ export default function HomeScreen() {
                   end={{ x: 1, y: 0 }}
                   style={styles.gradientCta}
                 >
-                  <Text style={styles.gradientCtaText}>Vote on slots</Text>
+                  <Text style={styles.gradientCtaText}>{tr('Vote on slots', 'Glasaj za termine')}</Text>
                 </LinearGradient>
               </Pressable>
             </>
           ) : (
             <>
               <Text style={[styles.pollTitle, { color: colors.textPrimary }]}>
-                No open polls right now
+                {tr('No open polls right now', 'Trenutno nema otvorenih glasanja')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                {en.brand.pollSubheadline} Start a quick date poll for your next session.
+                {t.brand.pollSubheadline} {tr('Start a quick date poll for your next session.', 'Pokreni brzo glasanje za sledeći termin.')}
               </Text>
               <Pressable
                 onPress={() => router.push(isAdmin ? '/poll/new' : '/(tabs)/polls')}
@@ -674,7 +691,7 @@ export default function HomeScreen() {
                   style={styles.gradientCta}
                 >
                   <Text style={styles.gradientCtaText}>
-                    {isAdmin ? 'Create a poll' : 'View polls'}
+                    {isAdmin ? tr('Create a poll', 'Napravi glasanje') : tr('View polls', 'Pogledaj glasanja')}
                   </Text>
                 </LinearGradient>
               </Pressable>
@@ -697,7 +714,7 @@ export default function HomeScreen() {
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '700' }}>
-                Announcement
+                {tr('Announcement', 'Obaveštenje')}
               </Text>
               <BandMegaphoneIcon size={16} color={colors.brandPrimary} />
             </View>
@@ -705,12 +722,12 @@ export default function HomeScreen() {
               style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}
               numberOfLines={2}
             >
-              {announcementConv?.last_message_body || 'Band board'}
+              {announcementConv?.last_message_body || tr('Band board', 'Tabla benda')}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={2}>
               {announcementConv && announcementConv.unread_count > 0
-                ? `${announcementConv.unread_count} unread update${announcementConv.unread_count === 1 ? '' : 's'}`
-                : 'Tap to open announcements'}
+                ? `${announcementConv.unread_count} ${tr(`unread update${announcementConv.unread_count === 1 ? '' : 's'}`, 'nepročitanih objava')}`
+                : tr('Tap to open announcements', 'Dodirni za obaveštenja')}
             </Text>
           </Pressable>
 
@@ -727,7 +744,7 @@ export default function HomeScreen() {
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ color: primitives.violet400, fontSize: 12, fontWeight: '700' }}>
-                Current setlist
+                {tr('Current setlist', 'Trenutna setlista')}
               </Text>
               <BandSongIcon size={16} color={primitives.violet400} />
             </View>
@@ -738,15 +755,15 @@ export default function HomeScreen() {
               {currentSetlist
                 ? currentSetlist.name
                 : isAdmin
-                ? 'Create setlist'
-                : 'Setlists & songs'}
+                ? tr('Create setlist', 'Napravi setlistu')
+                : tr('Setlists & songs', 'Setliste i pesme')}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1}>
               {currentSetlist
-                ? `${currentSetlist.setlist_type === 'concert' ? 'Concert' : 'Rehearsal'} • Tap to open`
+                ? `${currentSetlist.setlist_type === 'concert' ? tr('Concert', 'Koncert') : tr('Rehearsal', 'Proba')} • ${tr('Tap to open', 'Dodirni da otvoriš')}`
                 : isAdmin
-                ? 'Build songs & live stage'
-                : 'No setlist yet • Suggest song'}
+                ? tr('Build songs & live stage', 'Dodaj pesme i redosled')
+                : tr('No setlist yet • Suggest song', 'Nema setliste • Predloži pesmu')}
             </Text>
           </Pressable>
         </View>
@@ -775,7 +792,7 @@ export default function HomeScreen() {
               style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '700' }}
               numberOfLines={1}
             >
-              {isAdmin ? en.calendar.addEvent : en.calendar.proposeDate}
+              {isAdmin ? t.calendar.addEvent : t.calendar.proposeDate}
             </Text>
           </Pressable>
           <Pressable
@@ -798,7 +815,7 @@ export default function HomeScreen() {
               style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}
               numberOfLines={1}
             >
-              {en.bands.members}
+              {t.bands.members}
             </Text>
           </Pressable>
           <Pressable
@@ -821,7 +838,7 @@ export default function HomeScreen() {
               style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}
               numberOfLines={1}
             >
-              Equipment
+              {tr('Equipment', 'Oprema')}
             </Text>
           </Pressable>
         </View>

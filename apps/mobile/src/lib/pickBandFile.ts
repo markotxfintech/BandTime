@@ -32,7 +32,7 @@ export async function pickFromFilesApp(): Promise<PickedLocalFile | null> {
   };
 }
 
-export async function pickFromPhotoLibrary(): Promise<PickedLocalFile | null> {
+export async function pickFromPhotoLibrary(quality = 1): Promise<PickedLocalFile | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
     Alert.alert('Permission needed', 'Allow photo library access to pick photos or videos.');
@@ -40,7 +40,7 @@ export async function pickFromPhotoLibrary(): Promise<PickedLocalFile | null> {
   }
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images', 'videos'],
-    quality: 0.92,
+    quality,
     allowsMultipleSelection: false,
   });
   if (res.canceled || !res.assets?.[0]) return null;
@@ -57,6 +57,56 @@ export async function pickFromPhotoLibrary(): Promise<PickedLocalFile | null> {
     mimeType: asset.mimeType ?? (asset.type === 'video' ? 'video/quicktime' : 'image/jpeg'),
     sizeBytes: asset.fileSize ?? null,
   };
+}
+
+export async function pickFromCamera(quality = 1): Promise<PickedLocalFile | null> {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert('Permission needed', 'Allow camera access to take a photo.');
+    return null;
+  }
+  const res = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
+    quality,
+  });
+  if (res.canceled || !res.assets?.[0]) return null;
+  const asset = res.assets[0];
+  const derivedName =
+    asset.fileName || asset.uri.split('/').pop() || `photo_${Date.now()}.jpeg`;
+
+  return {
+    uri: asset.uri,
+    name: derivedName,
+    mimeType: asset.mimeType ?? 'image/jpeg',
+    sizeBytes: asset.fileSize ?? null,
+  };
+}
+
+/**
+ * Prompts the user to either take a new photo with the Camera or choose one from the Photo Library.
+ */
+export function pickPhotoWithSourceChoice(): Promise<PickedLocalFile | null> {
+  return new Promise((resolve) => {
+    Alert.alert('Add photo', 'Choose a source', [
+      {
+        text: 'Take photo (Camera)',
+        onPress: () => {
+          void pickFromCamera().then(resolve).catch(() => resolve(null));
+        },
+      },
+      {
+        text: 'Photo library',
+        onPress: () => {
+          void pickFromPhotoLibrary().then(resolve).catch(() => resolve(null));
+        },
+      },
+      {
+        text: 'Cancel',
+        style: 'cancel',
+        onPress: () => resolve(null),
+      },
+    ]);
+  });
 }
 
 /**

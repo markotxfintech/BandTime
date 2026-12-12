@@ -19,8 +19,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Pencil, X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { CalendarCheck, CalendarPlus, Check, Pencil, X } from 'lucide-react-native';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import { FilePickerModal, type FilePickerUploadResolution } from '@/components/FilePickerModal';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
@@ -59,10 +59,15 @@ import {
   BandSongIcon,
 } from '@/components/BandTimeIcons';
 import { formatFileDate } from '@/lib/files';
+import {
+  buildGoogleCalendarUrl,
+  isEventSyncedToCalendar,
+  markEventSyncedToCalendar,
+  syncEventToDeviceCalendar,
+} from '@/lib/calendarSync';
 import { queryKeys } from '@/lib/queryKeys';
 import { supportsEventItinerary } from '@/lib/itinerary';
 import { formatShortDate, formatTimeRange, toDateKey } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { EquipmentCategory, RsvpStatus } from '@/types/database';
 
@@ -73,6 +78,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -248,6 +254,12 @@ export default function EventDetailScreen() {
   const [selectedRsvp, setSelectedRsvp] = useState<RsvpStatus>('no_response');
   const [rsvpNote, setRsvpNote] = useState('');
   const [isEditingNote, setIsEditingNote] = useState(false);
+  const [addedToCalendar, setAddedToCalendar] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    void isEventSyncedToCalendar(id).then(setAddedToCalendar);
+  }, [id]);
 
   useEffect(() => {
     if (myParticipant) {
@@ -517,7 +529,7 @@ export default function EventDetailScreen() {
           <View style={styles.topBar}>
             <Pressable onPress={() => router.back()} hitSlop={10}>
               <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-                ← Back
+                ← {tr('Back', 'Nazad')}
               </Text>
             </Pressable>
 
@@ -527,17 +539,17 @@ export default function EventDetailScreen() {
                   const actions: { text: string; style?: 'cancel' | 'destructive' | 'default'; onPress?: () => void }[] = [];
                   if (data.event.status !== 'confirmed') {
                     actions.push({
-                      text: en.events.confirmEvent,
+                      text: t.events.confirmEvent,
                       onPress: () => confirmMutation.mutate(),
                     });
                   }
                   actions.push({
-                    text: en.events.cancelEvent,
+                    text: t.events.cancelEvent,
                     style: 'destructive',
                     onPress: () => cancelMutation.mutate(),
                   });
-                  actions.push({ text: 'Close', style: 'cancel' });
-                  Alert.alert('Manage event', data.event.title, actions);
+                  actions.push({ text: tr('Close', 'Zatvori'), style: 'cancel' });
+                  Alert.alert(tr('Manage event', 'Upravljaj događajem'), data.event.title, actions);
                 }}
                 style={[
                   styles.editPill,
@@ -545,7 +557,7 @@ export default function EventDetailScreen() {
                 ]}
               >
                 <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                  Manage event
+                  {tr('Manage event', 'Upravljaj događajem')}
                 </Text>
               </Pressable>
             ) : null}
@@ -561,9 +573,9 @@ export default function EventDetailScreen() {
               ]}
             >
               <Text style={{ color: colors.statusDanger, fontSize: 14 }}>
-                Could not load event details.
+                {tr('Could not load event details.', 'Nije moguće učitati detalje događaja.')}
               </Text>
-              <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+              <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
             </View>
           ) : (
             <>
@@ -581,75 +593,163 @@ export default function EventDetailScreen() {
                   },
                 ]}
               >
-                <View style={styles.pillRow}>
-                  <View
-                    style={[
-                      styles.tagPill,
-                      { backgroundColor: isPastEvent ? colors.bgElevated : primitives.magenta900 },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: isPastEvent ? colors.textMuted : primitives.magenta300,
-                        fontSize: 11,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {bandMembership?.band.name ?? 'Band'}
-                    </Text>
-                  </View>
-                  {isPastEvent ? (
+                <View style={[styles.pillRow, { justifyContent: 'space-between' }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
                     <View
                       style={[
                         styles.tagPill,
-                        {
-                          backgroundColor: colors.bgElevated,
-                          borderColor: colors.borderSubtle,
-                          borderWidth: 1,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
-                        Past • Read only
-                      </Text>
-                    </View>
-                  ) : (
-                    <View
-                      style={[
-                        styles.tagPill,
-                        {
-                          backgroundColor:
-                            data.event.status === 'confirmed'
-                              ? primitives.emerald900
-                              : data.event.status === 'cancelled'
-                              ? primitives.coral900
-                              : primitives.amber900,
-                          borderColor:
-                            data.event.status === 'confirmed'
-                              ? primitives.emerald500
-                              : data.event.status === 'cancelled'
-                              ? primitives.coral500
-                              : primitives.amber500,
-                          borderWidth: 1,
-                        },
+                        { backgroundColor: isPastEvent ? colors.bgElevated : primitives.magenta900 },
                       ]}
                     >
                       <Text
                         style={{
-                          color:
-                            data.event.status === 'confirmed'
-                              ? primitives.emerald400
-                              : data.event.status === 'cancelled'
-                              ? primitives.coral400
-                              : primitives.amber400,
+                          color: isPastEvent ? colors.textMuted : primitives.magenta300,
                           fontSize: 11,
                           fontWeight: '700',
                         }}
                       >
-                        {data.event.status.charAt(0).toUpperCase() + data.event.status.slice(1)}
+                        {bandMembership?.band.name ?? 'Band'}
                       </Text>
                     </View>
-                  )}
+                    {isPastEvent ? (
+                      <View
+                        style={[
+                          styles.tagPill,
+                          {
+                            backgroundColor: colors.bgElevated,
+                            borderColor: colors.borderSubtle,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                          {tr('Past • Read only', 'Prošlo • Samo pregled')}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View
+                        style={[
+                          styles.tagPill,
+                          {
+                            backgroundColor:
+                              data.event.status === 'confirmed'
+                                ? primitives.emerald900
+                                : data.event.status === 'cancelled'
+                                ? primitives.coral900
+                                : primitives.amber900,
+                            borderColor:
+                              data.event.status === 'confirmed'
+                                ? primitives.emerald500
+                                : data.event.status === 'cancelled'
+                                ? primitives.coral500
+                                : primitives.amber500,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color:
+                              data.event.status === 'confirmed'
+                                ? primitives.emerald400
+                                : data.event.status === 'cancelled'
+                                ? primitives.coral400
+                                : primitives.amber400,
+                            fontSize: 11,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {data.event.status === 'confirmed'
+                            ? tr('Confirmed', 'Potvrđeno')
+                            : data.event.status === 'cancelled'
+                            ? tr('Cancelled', 'Otkazano')
+                            : data.event.status === 'tentative'
+                            ? tr('Tentative', 'Okvirno')
+                            : data.event.status.charAt(0).toUpperCase() + data.event.status.slice(1)}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {!isPastEvent && selectedRsvp === 'going' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        addedToCalendar ? 'Added to calendar' : 'Add event to calendar'
+                      }
+                      onPress={() => {
+                        const payload = {
+                          eventId: data.event.id,
+                          title: data.event.title,
+                          startAt: data.event.start_at,
+                          endAt: data.event.end_at,
+                          location:
+                            [data.event.location_name, data.event.location_address]
+                              .filter(Boolean)
+                              .join(', ') || null,
+                          notes: data.event.description,
+                        };
+                        Alert.alert(
+                          tr('Add to calendar', 'Dodaj u kalendar'),
+                          tr(`Add "${data.event.title}" to your calendar?`, `Dodati „${data.event.title}“ u kalendar?`),
+                          [
+                            {
+                              text:
+                                Platform.OS === 'ios'
+                                  ? tr('Apple Calendar', 'Apple Kalendar')
+                                  : tr('Device Calendar', 'Kalendar uređaja'),
+                              onPress: () => {
+                                void syncEventToDeviceCalendar(payload).then((res) => {
+                                  if (res.synced) {
+                                    setAddedToCalendar(true);
+                                    Alert.alert(
+                                      tr('Added to calendar', 'Dodato u kalendar'),
+                                      tr(`"${data.event.title}" has been added.`, `„${data.event.title}“ je dodato u kalendar.`)
+                                    );
+                                  } else if (res.reason === 'denied') {
+                                    Alert.alert(
+                                      tr('Calendar permission required', 'Potrebna dozvola za kalendar'),
+                                      tr('Enable calendar access in Settings to add events.', 'Omogući pristup kalendaru u Podešavanjima da dodaš događaje.')
+                                    );
+                                  }
+                                });
+                              },
+                            },
+                            {
+                              text: tr('Google Calendar', 'Google Kalendar'),
+                              onPress: () => {
+                                setAddedToCalendar(true);
+                                void markEventSyncedToCalendar(data.event.id, 'google');
+                                void Linking.openURL(buildGoogleCalendarUrl(payload));
+                              },
+                            },
+                            { text: tr('Cancel', 'Otkaži'), style: 'cancel' },
+                          ]
+                        );
+                      }}
+                      hitSlop={8}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 17,
+                        borderWidth: 1,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: addedToCalendar
+                          ? primitives.emerald900
+                          : primitives.cyan900,
+                        borderColor: addedToCalendar
+                          ? primitives.emerald500
+                          : primitives.cyan500,
+                      }}
+                    >
+                      {addedToCalendar ? (
+                        <CalendarCheck size={17} color={primitives.emerald400} />
+                      ) : (
+                        <CalendarPlus size={17} color={primitives.cyan300} />
+                      )}
+                    </Pressable>
+                  ) : null}
                 </View>
 
                 <Text
@@ -678,7 +778,7 @@ export default function EventDetailScreen() {
                       {data.event.location_name}
                       {data.event.location_address ? `, ${data.event.location_address}` : ''} •{' '}
                       <Text style={{ color: colors.brandSecondary, fontWeight: '600' }}>
-                        Open in maps →
+                        {tr('Open in maps →', 'Otvori na mapi →')}
                       </Text>
                     </Text>
                   </Pressable>
@@ -703,7 +803,7 @@ export default function EventDetailScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.statusWarning, fontSize: 13, fontWeight: '600' }}>
-                    {en.events.rsvpResetNotice}
+                    {t.events.rsvpResetNotice}
                   </Text>
                 </View>
               ) : null}
@@ -721,20 +821,22 @@ export default function EventDetailScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700' }}>
-                    Event ended — read-only
+                    {tr('Event ended — read-only', 'Događaj je završen — samo pregled')}
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18 }}>
-                    This date has passed. Event details, attendance, and linked resources can no
-                    longer be modified.
+                    {tr(
+                      'This date has passed. Event details, attendance, and linked resources can no longer be modified.',
+                      'Ovaj datum je prošao. Detalji događaja, dolazak i povezani resursi više se ne mogu menjati.'
+                    )}
                     {myParticipant
-                      ? ` Your recorded RSVP: ${
+                      ? ` ${tr('Your recorded RSVP:', 'Tvoj zabeleženi odgovor:')} ${
                           myParticipant.rsvp_status === 'going'
-                            ? 'Going'
+                            ? tr('Going', 'Dolazim')
                             : myParticipant.rsvp_status === 'maybe'
-                            ? 'Maybe'
+                            ? tr('Maybe', 'Možda')
                             : myParticipant.rsvp_status === 'not_going'
-                            ? 'Not going'
-                            : 'No response'
+                            ? tr('Not going', 'Ne dolazim')
+                            : tr('No response', 'Bez odgovora')
                         }.`
                       : ''}
                   </Text>
@@ -752,7 +854,7 @@ export default function EventDetailScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-                    Your attendance (RSVP)
+                    {tr('Your attendance (RSVP)', 'Tvoj dolazak (RSVP)')}
                   </Text>
 
                   <View style={styles.rsvpRow}>
@@ -775,7 +877,7 @@ export default function EventDetailScreen() {
                           fontWeight: '700',
                         }}
                       >
-                        {en.events.going}
+                        {t.events.going}
                       </Text>
                     </Pressable>
 
@@ -798,7 +900,7 @@ export default function EventDetailScreen() {
                           fontWeight: '700',
                         }}
                       >
-                        {en.events.maybe}
+                        {t.events.maybe}
                       </Text>
                     </Pressable>
 
@@ -821,16 +923,16 @@ export default function EventDetailScreen() {
                           fontWeight: '700',
                         }}
                       >
-                        {en.events.notGoing}
+                        {t.events.notGoing}
                       </Text>
                     </Pressable>
                   </View>
 
                   <View style={styles.noteHeader}>
                     <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '700' }}>
-                      Reason or explanation
+                      {tr('Reason or explanation', 'Razlog ili napomena')}
                     </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>Optional</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>{tr('Optional', 'Opciono')}</Text>
                   </View>
 
                   {isEditingNote ? (
@@ -843,7 +945,7 @@ export default function EventDetailScreen() {
                       <TextInput
                         value={rsvpNote}
                         onChangeText={setRsvpNote}
-                        placeholder={en.events.notGoingNotePlaceholder}
+                        placeholder={t.events.notGoingNotePlaceholder}
                         placeholderTextColor={colors.textMuted}
                         multiline
                         autoFocus
@@ -852,7 +954,7 @@ export default function EventDetailScreen() {
                       />
                       <View style={styles.noteFooter}>
                         <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                          Shared with this band only
+                          {tr('Shared with this band only', 'Vidljivo samo ovom bendu')}
                         </Text>
                         <View style={styles.noteActionRow}>
                           <Pressable
@@ -865,7 +967,7 @@ export default function EventDetailScreen() {
                             style={styles.cancelNoteBtn}
                           >
                             <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '600' }}>
-                              Cancel
+                              {tr('Cancel', 'Otkaži')}
                             </Text>
                           </Pressable>
                           <Pressable
@@ -897,7 +999,7 @@ export default function EventDetailScreen() {
                                 fontWeight: '700',
                               }}
                             >
-                              {rsvpMutation.isPending ? 'Saving...' : 'Save note'}
+                              {rsvpMutation.isPending ? tr('Saving...', 'Čuvanje...') : tr('Save note', 'Sačuvaj napomenu')}
                             </Text>
                           </Pressable>
                         </View>
@@ -914,7 +1016,7 @@ export default function EventDetailScreen() {
                         <View style={styles.savedBadgeRow}>
                           <Check size={12} color={primitives.emerald400} strokeWidth={3} />
                           <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
-                            Note saved • Shared with this band only
+                            {tr('Note saved • Shared with this band only', 'Napomena sačuvana • Vidljivo samo ovom bendu')}
                           </Text>
                         </View>
                         <Text style={{ color: colors.textPrimary, fontSize: 13, lineHeight: 19 }}>
@@ -931,7 +1033,7 @@ export default function EventDetailScreen() {
                       >
                         <Pencil size={13} color={primitives.cyan300} />
                         <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '700' }}>
-                          Edit
+                          {tr('Edit', 'Izmeni')}
                         </Text>
                       </Pressable>
                     </View>
@@ -947,7 +1049,7 @@ export default function EventDetailScreen() {
                       ]}
                     >
                       <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                        + Add optional reason or note for your band...
+                        + {tr('Add optional reason or note for your band...', 'Dodaj opcioni razlog ili napomenu za bend...')}
                       </Text>
                     </Pressable>
                   )}
@@ -960,8 +1062,10 @@ export default function EventDetailScreen() {
                   ]}
                 >
                   <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18 }}>
-                    View only — you are not listed as a participant on this event. An admin can add
-                    you below if your attendance is needed.
+                    {tr(
+                      'View only — you are not listed as a participant on this event. An admin can add you below if your attendance is needed.',
+                      'Samo pregled — nisi na spisku učesnika ovog događaja. Admin te može dodati ispod ako je tvoj dolazak potreban.'
+                    )}
                   </Text>
                 </View>
               ) : null}
@@ -982,10 +1086,10 @@ export default function EventDetailScreen() {
                 >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={{ color: primitives.cyan300, fontSize: 14, fontWeight: '800' }}>
-                      Itinerary & Transport
+                      {tr('Itinerary & Transport', 'Itinerer i prevoz')}
                     </Text>
                     <Text style={{ color: primitives.cyan400, fontSize: 12, fontWeight: '700' }}>
-                      Open workspace →
+                      {tr('Open workspace →', 'Otvori plan →')}
                     </Text>
                   </View>
                   {data.event.departure_city || data.event.destination_city ? (
@@ -996,7 +1100,10 @@ export default function EventDetailScreen() {
                     </Text>
                   ) : (
                     <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                      Schedule activities, drivers, vehicles, manifests & print PDF
+                      {tr(
+                        'Schedule activities, drivers, vehicles, manifests & print PDF',
+                        'Satnica, vozači, vozila, spiskovi i štampa PDF-a'
+                      )}
                     </Text>
                   )}
                   {data.event.logistics_notes?.trim() ? (
@@ -1039,7 +1146,7 @@ export default function EventDetailScreen() {
                     fontWeight: '700',
                   }}
                 >
-                  Linked band resources
+                  {tr('Linked band resources', 'Povezani resursi benda')}
                 </Text>
 
                 {/* Setlist Row */}
@@ -1057,7 +1164,7 @@ export default function EventDetailScreen() {
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
                       <BandSongIcon size={16} color={isPastEvent ? colors.textMuted : primitives.violet400} />
                     </View>
-                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Setlist</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Setlist', 'Setlista')}</Text>
                   </Pressable>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     {linkedSetlist ? (
@@ -1090,7 +1197,7 @@ export default function EventDetailScreen() {
                         ]}
                       >
                         <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                          {linkedSetlist ? 'Change' : 'Select +'}
+                          {linkedSetlist ? tr('Change', 'Promeni') : tr('Select +', 'Izaberi +')}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -1103,7 +1210,7 @@ export default function EventDetailScreen() {
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
                       <BandFileIcon size={16} color={isPastEvent ? colors.textMuted : primitives.yellow500} />
                     </View>
-                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Attached files</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Attached files', 'Priloženi fajlovi')}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text
@@ -1134,7 +1241,7 @@ export default function EventDetailScreen() {
                         ]}
                       >
                         <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                          {eventFiles.length > 0 ? 'Edit' : 'Attach +'}
+                          {eventFiles.length > 0 ? tr('Edit', 'Izmeni') : tr('Attach +', 'Priloži +')}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -1196,7 +1303,7 @@ export default function EventDetailScreen() {
                         color={isPastEvent ? colors.textMuted : primitives.cyan300}
                       />
                     </View>
-                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Equipment checklist</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Equipment checklist', 'Spisak opreme')}</Text>
                   </Pressable>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     {eventEquipment.length > 0 ? (
@@ -1207,7 +1314,7 @@ export default function EventDetailScreen() {
                           fontWeight: '600',
                         }}
                       >
-                        {eventEquipment.filter((e) => e.is_packed).length}/{eventEquipment.length} packed
+                        {eventEquipment.filter((e) => e.is_packed).length}/{eventEquipment.length} {tr('packed', 'spakovano')}
                       </Text>
                     ) : !canEditEvent ? (
                       <Pressable onPress={() => router.push('/equipment')}>
@@ -1228,7 +1335,7 @@ export default function EventDetailScreen() {
                         ]}
                       >
                         <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                          {eventEquipment.length > 0 ? 'Edit' : 'Select gear +'}
+                          {eventEquipment.length > 0 ? tr('Edit', 'Izmeni') : tr('Select gear +', 'Izaberi opremu +')}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -1308,7 +1415,7 @@ export default function EventDetailScreen() {
                             fontWeight: '700',
                           }}
                         >
-                          {eqRow.is_packed ? 'Packed' : isPastEvent ? 'Not packed' : 'Tap to pack'}
+                          {eqRow.is_packed ? tr('Packed', 'Spakovano') : isPastEvent ? tr('Not packed', 'Nije spakovano') : tr('Tap to pack', 'Dodirni za pakovanje')}
                         </Text>
                       </Pressable>
                     ))}
@@ -1320,10 +1427,10 @@ export default function EventDetailScreen() {
                     <View style={{ width: 20, alignItems: 'center', justifyContent: 'center' }}>
                       <BandReminderIcon size={16} color={primitives.amber400} />
                     </View>
-                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>Reminders</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>{tr('Reminders', 'Podsetnici')}</Text>
                   </View>
                   <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
-                    24h and 2h before start
+                    {tr('24h and 2h before start', '24h i 2h pre početka')}
                   </Text>
                 </View>
               </View>
@@ -1347,7 +1454,7 @@ export default function EventDetailScreen() {
                       fontWeight: '700',
                     }}
                   >
-                    Participants ({goingCount}/{data.participants.length} going)
+                    {tr('Participants', 'Učesnici')} ({goingCount}/{data.participants.length} {tr('going', 'dolazi')})
                   </Text>
                   {canEditEvent ? (
                     <Pressable
@@ -1361,7 +1468,7 @@ export default function EventDetailScreen() {
                       ]}
                     >
                       <Text style={{ color: primitives.cyan300, fontSize: 11, fontWeight: '800' }}>
-                        Manage
+                        {tr('Manage', 'Upravljaj')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -1383,12 +1490,12 @@ export default function EventDetailScreen() {
                       : colors.textMuted;
                   const statusLabel =
                     p.rsvp_status === 'going'
-                      ? 'Going'
+                      ? tr('Going', 'Dolazim')
                       : p.rsvp_status === 'maybe'
-                      ? 'Maybe'
+                      ? tr('Maybe', 'Možda')
                       : p.rsvp_status === 'not_going'
-                      ? 'Not going'
-                      : 'Pending';
+                      ? tr('Not going', 'Ne dolazim')
+                      : tr('Pending', 'Na čekanju');
 
                   return (
                     <View
@@ -1428,7 +1535,7 @@ export default function EventDetailScreen() {
                 }
                 style={styles.cyanCta}
               >
-                <Text style={styles.cyanCtaText}>Open event discussion</Text>
+                <Text style={styles.cyanCtaText}>{tr('Open event discussion', 'Otvori razgovor događaja')}</Text>
               </Pressable>
             </>
           )}
@@ -1452,7 +1559,7 @@ export default function EventDetailScreen() {
             ]}
           >
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>Link Setlist</Text>
+              <Text style={styles.pickerTitle}>{tr('Link Setlist', 'Poveži setlistu')}</Text>
               <Pressable onPress={() => setSetlistModalOpen(false)} hitSlop={10}>
                 <X size={20} color={primitives.neutral400} />
               </Pressable>
@@ -1481,7 +1588,7 @@ export default function EventDetailScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.neutral50, fontSize: 14, fontWeight: '700' }}>
-                  None (no setlist linked)
+                  {tr('None (no setlist linked)', 'Ništa (bez povezane setliste)')}
                 </Text>
                 {draftSetlistId === null ? <Check size={16} color={primitives.cyan400} /> : null}
               </TouchableOpacity>
@@ -1552,7 +1659,7 @@ export default function EventDetailScreen() {
                 ]}
               >
                 <Text style={{ color: primitives.neutral950, fontSize: 14, fontWeight: '800' }}>
-                  {linkSetlistMutation.isPending ? 'Saving...' : 'Save Setlist'}
+                  {linkSetlistMutation.isPending ? tr('Saving...', 'Čuvanje...') : tr('Save Setlist', 'Sačuvaj setlistu')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1578,7 +1685,7 @@ export default function EventDetailScreen() {
             ]}
           >
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>Link Equipment ({draftEquipmentIds.length})</Text>
+              <Text style={styles.pickerTitle}>{tr('Link Equipment', 'Poveži opremu')} ({draftEquipmentIds.length})</Text>
               <Pressable onPress={() => setEquipmentModalOpen(false)} hitSlop={10}>
                 <X size={20} color={primitives.neutral400} />
               </Pressable>

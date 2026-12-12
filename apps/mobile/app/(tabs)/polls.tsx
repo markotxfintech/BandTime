@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import {
   approveProposalAsPoll,
@@ -24,21 +24,21 @@ import {
 } from '@/api/phase2';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatEventTypeLabel, formatShortDate, formatTimeRange } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { EventProposal, PollType } from '@/types/database';
 
 type FilterTab = 'open' | 'closed';
 
-function pollTypeLabel(type: PollType): string {
-  if (type === 'date_time' || type === 'event_option') return 'Date & time';
-  if (type === 'song_selection') return 'Song selection';
-  if (type === 'location') return 'Location';
-  return 'General';
+function pollTypeLabel(type: PollType, tr: (enText: string, srText: string) => string): string {
+  if (type === 'date_time' || type === 'event_option') return tr('Date & time', 'Datum i vreme');
+  if (type === 'song_selection') return tr('Song selection', 'Izbor pesama');
+  if (type === 'location') return tr('Location', 'Lokacija');
+  return tr('General', 'Opšte');
 }
 
 export default function PollsScreen() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -103,9 +103,12 @@ export default function PollsScreen() {
         queryClient.invalidateQueries({ queryKey: queryKeys.unifiedCalendar(userId) });
       }
       setTab('open');
-      Alert.alert('Proposal approved', 'The proposed date is now live in Open polls.');
+      Alert.alert(
+        tr('Proposal approved', 'Predlog odobren'),
+        tr('The proposed date is now live in Open polls.', 'Predloženi termin je sada u otvorenim glasanjima.')
+      );
     },
-    onError: (err: Error) => Alert.alert('Could not approve proposal', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not approve proposal', 'Nije moguće odobriti predlog'), err.message),
   });
 
   const declineProposalMutation = useMutation({
@@ -115,7 +118,7 @@ export default function PollsScreen() {
         queryClient.invalidateQueries({ queryKey: queryKeys.bandProposals(userId, activeBandId) });
       }
     },
-    onError: (err: Error) => Alert.alert('Could not decline proposal', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not decline proposal', 'Nije moguće odbiti predlog'), err.message),
   });
 
   const openPolls = useMemo(
@@ -138,9 +141,9 @@ export default function PollsScreen() {
       {/* Header matching Figma 04.1: Polls | + New poll in upper-right at safe y-height (same as Equipment) */}
       <View style={styles.fixedHeader}>
         <View>
-          <Text style={[styles.h1, { color: colors.textPrimary }]}>{en.polls.title}</Text>
+          <Text style={[styles.h1, { color: colors.textPrimary }]}>{t.polls.title}</Text>
           <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>
-            {en.brand.pollSubheadline}
+            {t.brand.pollSubheadline}
           </Text>
         </View>
         {isAdmin && activeBand ? (
@@ -151,7 +154,7 @@ export default function PollsScreen() {
             style={[styles.newPollPill, { backgroundColor: colors.brandPrimary }]}
           >
             <Text style={{ color: primitives.white, fontSize: 13, fontWeight: '800' }}>
-              + New poll
+              + {tr('New poll', 'Novo glasanje')}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -190,7 +193,7 @@ export default function PollsScreen() {
                 fontWeight: '700',
               }}
             >
-              Open ({openPolls.length})
+              {tr('Open', 'Otvoreno')} ({openPolls.length})
             </Text>
           </Pressable>
           <Pressable
@@ -207,7 +210,7 @@ export default function PollsScreen() {
                 fontWeight: '700',
               }}
             >
-              Closed & resolved ({closedTotalCount})
+              {tr('Closed & resolved', 'Zatvoreno i rešeno')} ({closedTotalCount})
             </Text>
           </Pressable>
         </View>
@@ -220,7 +223,10 @@ export default function PollsScreen() {
             ]}
           >
             <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-              Select or create a band to view scheduling polls.
+              {tr(
+                'Select or create a band to view scheduling polls.',
+                'Izaberi ili napravi bend da vidiš glasanja.'
+              )}
             </Text>
           </View>
         ) : isLoading ? (
@@ -233,9 +239,9 @@ export default function PollsScreen() {
             ]}
           >
             <Text style={{ color: colors.statusDanger, fontSize: 13 }}>
-              Could not load polls for this band.
+              {tr('Could not load polls for this band.', 'Nije moguće učitati glasanja za ovaj bend.')}
             </Text>
-            <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+            <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
           </View>
         ) : filteredPolls.length === 0 && (tab === 'open' || declinedProposals.length === 0) ? (
           <View
@@ -245,7 +251,9 @@ export default function PollsScreen() {
             ]}
           >
             <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-              No {tab} polls in {activeBand.band.name} right now.
+              {tab === 'open'
+                ? tr(`No open polls in ${activeBand.band.name} right now.`, `Trenutno nema otvorenih glasanja za ${activeBand.band.name}.`)
+                : tr(`No closed polls in ${activeBand.band.name} right now.`, `Nema zatvorenih glasanja za ${activeBand.band.name}.`)}
             </Text>
           </View>
         ) : (
@@ -285,7 +293,7 @@ export default function PollsScreen() {
                         fontWeight: '700',
                       }}
                     >
-                      {pollTypeLabel(poll.poll_type)}
+                      {pollTypeLabel(poll.poll_type, tr)}
                     </Text>
                   </View>
 
@@ -320,12 +328,12 @@ export default function PollsScreen() {
                     >
                       {poll.status === 'open'
                         ? poll.voting_mode === 'multi_choice'
-                          ? 'Multi-choice'
-                          : 'Preliminary'
+                          ? tr('Multi-choice', 'Višestruki izbor')
+                          : tr('Preliminary', 'U toku')
                         : poll.status === 'resolved'
-                        ? 'Accepted • Resolved'
+                        ? tr('Accepted • Resolved', 'Prihvaćeno • Rešeno')
                         : poll.status === 'closed' || poll.status === 'cancelled'
-                        ? 'Not accepted'
+                        ? tr('Not accepted', 'Nije prihvaćeno')
                         : poll.status.charAt(0).toUpperCase() + poll.status.slice(1)}
                     </Text>
                   </View>
@@ -344,27 +352,27 @@ export default function PollsScreen() {
                   }}
                 >
                   {poll.status === 'resolved'
-                    ? 'Accepted • Winning slot confirmed — tap to view results'
+                    ? tr('Accepted • Winning slot confirmed — tap to view results', 'Prihvaćeno • Pobednički termin potvrđen — dodirni za rezultate')
                     : poll.status === 'closed'
-                    ? 'Not accepted • Closed without passing — tap to view results'
+                    ? tr('Not accepted • Closed without passing — tap to view results', 'Nije prihvaćeno • Zatvoreno bez odluke — dodirni za rezultate')
                     : poll.status === 'cancelled'
-                    ? 'Not accepted • Poll cancelled — tap to view details'
+                    ? tr('Not accepted • Poll cancelled — tap to view details', 'Nije prihvaćeno • Glasanje otkazano — dodirni za detalje')
                     : poll.status === 'draft'
-                    ? 'Draft • Ready to publish'
-                    : 'Tap to vote and view live ranking'}
+                    ? tr('Draft • Ready to publish', 'Nacrt • Spremno za objavu')
+                    : tr('Tap to vote and view live ranking', 'Dodirni za glasanje i rezultate uživo')}
                 </Text>
 
                 <Text style={{ color: colors.textMuted, fontSize: 12 }}>
                   {poll.status === 'resolved' || poll.status === 'closed' || poll.status === 'cancelled'
                     ? poll.updated_at
-                      ? `Completed ${formatShortDate(poll.updated_at)}`
+                      ? `${tr('Completed', 'Završeno')} ${formatShortDate(poll.updated_at)}`
                       : poll.deadline_at
-                      ? `Closed ${formatShortDate(poll.deadline_at)}`
-                      : 'Polling complete'
+                      ? `${tr('Closed', 'Zatvoreno')} ${formatShortDate(poll.deadline_at)}`
+                      : tr('Polling complete', 'Glasanje završeno')
                     : poll.deadline_at
-                    ? `Closes ${formatShortDate(poll.deadline_at)}`
-                    : 'Open until resolved'}
-                  {poll.min_attendance ? ` • Min ${poll.min_attendance} available` : ''}
+                    ? `${tr('Closes', 'Zatvara se')} ${formatShortDate(poll.deadline_at)}`
+                    : tr('Open until resolved', 'Otvoreno dok se ne reši')}
+                  {poll.min_attendance ? ` • Min ${poll.min_attendance} ${tr('available', 'dostupnih')}` : ''}
                 </Text>
 
                 {/* Magenta → Cyan gradient progress bar (Figma 04.1) */}
@@ -411,22 +419,22 @@ export default function PollsScreen() {
                 <View style={styles.pillRow}>
                   <View style={[styles.tagPill, { backgroundColor: primitives.violet900 }]}>
                     <Text style={{ color: primitives.violet300, fontSize: 11, fontWeight: '700' }}>
-                      {formatEventTypeLabel(prop.event_type)} proposal
+                      {formatEventTypeLabel(prop.event_type)} {tr('proposal', 'predlog')}
                     </Text>
                   </View>
                   <View style={[styles.tagPill, { backgroundColor: primitives.coral900 }]}>
                     <Text style={{ color: primitives.coral400, fontSize: 11, fontWeight: '700' }}>
-                      Not accepted
+                      {tr('Not accepted', 'Nije prihvaćeno')}
                     </Text>
                   </View>
                 </View>
 
                 <Text style={[styles.h2, { color: colors.textPrimary }]}>{prop.title}</Text>
                 <Text style={{ color: primitives.coral400, fontSize: 12, fontWeight: '600' }}>
-                  Not accepted • Proposal declined by admin
+                  {tr('Not accepted • Proposal declined by admin', 'Nije prihvaćeno • Admin je odbio predlog')}
                 </Text>
                 <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                  Proposed for {formatShortDate(prop.proposed_start_at)} •{' '}
+                  {tr('Proposed for', 'Predloženo za')} {formatShortDate(prop.proposed_start_at)} •{' '}
                   {formatTimeRange(prop.proposed_start_at, prop.proposed_end_at)}
                   {prop.location_name ? ` • ${prop.location_name}` : ''}
                 </Text>
@@ -439,7 +447,7 @@ export default function PollsScreen() {
         {tab === 'open' && activeBand && pendingProposals.length > 0 ? (
           <View style={{ gap: 10 }}>
             <Text style={{ color: primitives.violet300, fontSize: 13, fontWeight: '700' }}>
-              Pending poll proposals ({pendingProposals.length})
+              {tr('Pending poll proposals', 'Predlozi na čekanju')} ({pendingProposals.length})
             </Text>
             {pendingProposals.map((prop) => (
               <View
@@ -456,7 +464,7 @@ export default function PollsScreen() {
                 <View style={styles.pillRow}>
                   <View style={[styles.tagPill, { backgroundColor: primitives.amber900 }]}>
                     <Text style={{ color: primitives.amber400, fontSize: 11, fontWeight: '700' }}>
-                      Pending admin approval
+                      {tr('Pending admin approval', 'Čeka odobrenje admina')}
                     </Text>
                   </View>
                   <View style={[styles.tagPill, { backgroundColor: primitives.violet900 }]}>
@@ -487,7 +495,7 @@ export default function PollsScreen() {
                       <Text
                         style={{ color: primitives.neutral950, fontSize: 13, fontWeight: '800' }}
                       >
-                        {approveProposalMutation.isPending ? 'Approving...' : 'Approve as poll'}
+                        {approveProposalMutation.isPending ? tr('Approving...', 'Odobravanje...') : tr('Approve as poll', 'Odobri kao glasanje')}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -497,13 +505,16 @@ export default function PollsScreen() {
                       style={[styles.declineBtn, { backgroundColor: primitives.coral500 }]}
                     >
                       <Text style={{ color: primitives.white, fontSize: 13, fontWeight: '800' }}>
-                        Decline
+                        {tr('Decline', 'Odbij')}
                       </Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    Once a band admin approves this proposal, it will move to Open polls for voting.
+                    {tr(
+                      'Once a band admin approves this proposal, it will move to Open polls for voting.',
+                      'Kada admin benda odobri ovaj predlog, preći će u Otvorena glasanja.'
+                    )}
                   </Text>
                 )}
               </View>
@@ -521,10 +532,10 @@ export default function PollsScreen() {
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>
-                Have a date in mind?
+                {tr('Have a date in mind?', 'Imaš termin na umu?')}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                Propose a rehearsal for admin review
+                {tr('Propose a rehearsal for admin review', 'Predloži probu za odobrenje admina')}
               </Text>
             </View>
             <Pressable
@@ -538,7 +549,7 @@ export default function PollsScreen() {
               ]}
             >
               <Text style={{ color: primitives.magenta300, fontSize: 12, fontWeight: '700' }}>
-                Propose
+                {tr('Propose', 'Predloži')}
               </Text>
             </Pressable>
           </View>

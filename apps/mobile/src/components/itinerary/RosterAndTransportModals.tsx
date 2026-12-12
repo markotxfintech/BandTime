@@ -439,7 +439,7 @@ export function VehicleModal({
                 value={registration}
                 onChangeText={setRegistration}
                 autoCapitalize="characters"
-                placeholder="e.g. BG-101-AA"
+                placeholder="Add license plate"
                 placeholderTextColor={primitives.neutral400}
                 style={[styles.input, err ? styles.inputError : null]}
               />
@@ -450,7 +450,7 @@ export function VehicleModal({
               <TextInput
                 value={makeModel}
                 onChangeText={setMakeModel}
-                placeholder="e.g. Mercedes Vito Tourer"
+                placeholder="Add vehicle model"
                 placeholderTextColor={primitives.neutral400}
                 style={styles.input}
               />
@@ -727,7 +727,7 @@ export function ParticipantTravelModal({
                 <TextInput
                   value={guestFullName}
                   onChangeText={setGuestFullName}
-                  placeholder="e.g. Guest technician / Sound engineer"
+                  placeholder="Add guest name"
                   placeholderTextColor={primitives.neutral400}
                   style={styles.input}
                 />
@@ -739,7 +739,7 @@ export function ParticipantTravelModal({
                 <TextInput
                   value={eventRole}
                   onChangeText={setEventRole}
-                  placeholder="e.g. FOH Engineer"
+                  placeholder="Add role"
                   placeholderTextColor={primitives.neutral400}
                   style={styles.input}
                 />

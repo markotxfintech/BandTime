@@ -20,7 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react-native';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { SwipeSetlistCard } from '@/components/SwipeSetlistCard';
@@ -40,7 +40,6 @@ import {
 import { formatDurationSeconds } from '@/lib/repertoire';
 import { DUPLICATE_NAME_MESSAGE, hasDuplicateName } from '@/lib/validation';
 import { queryKeys } from '@/lib/queryKeys';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { Setlist, SetlistType, Song, SongReferenceLink } from '@/types/database';
 
@@ -58,6 +57,7 @@ function platformStyle(platform: SongReferenceLink['platform']) {
 export default function SetlistsIndexScreen() {
   const { create } = useLocalSearchParams<{ create?: string }>();
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, activeBand, activeBandId } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -405,7 +405,7 @@ export default function SetlistsIndexScreen() {
             hitSlop={{ top: 10, bottom: 12, left: 12, right: 16 }}
           >
             <Text style={{ color: colors.brandSecondary, fontSize: 15, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -420,11 +420,11 @@ export default function SetlistsIndexScreen() {
           <View style={styles.titleActionRow}>
             <View style={{ gap: 2, flex: 1 }}>
               <Text style={[styles.h1, { color: colors.textPrimary }]}>
-                {tab === 'setlists' ? en.setlists.title : en.setlists.songsTitle}
+                {tab === 'setlists' ? t.setlists.title : t.setlists.songsTitle}
               </Text>
               {activeBand ? (
                 <Text style={{ color: colors.brandSecondary, fontSize: 12, fontWeight: '600' }}>
-                  {activeBand.band.name} • {activeSetlists.length} active • {songs.length} songs
+                  {activeBand.band.name} • {activeSetlists.length} {tr('active', 'aktivnih')} • {songs.length} {tr('songs', 'pesama')}
                 </Text>
               ) : null}
             </View>
@@ -447,10 +447,10 @@ export default function SetlistsIndexScreen() {
                     }}
                   >
                     {showCreate
-                      ? 'Close'
+                      ? tr('Close', 'Zatvori')
                       : tab === 'setlists'
-                      ? '+ New setlist'
-                      : '+ Add song'}
+                      ? `+ ${tr('New setlist', 'Nova setlista')}`
+                      : `+ ${tr('Add song', 'Dodaj pesmu')}`}
                   </Text>
                 </TouchableOpacity>
               ) : (
@@ -470,7 +470,7 @@ export default function SetlistsIndexScreen() {
                       fontWeight: '800',
                     }}
                   >
-                    {showSuggestForm ? 'Close' : '+ Suggest song'}
+                    {showSuggestForm ? tr('Close', 'Zatvori') : `+ ${tr('Suggest song', 'Predloži pesmu')}`}
                   </Text>
                 </TouchableOpacity>
               )
@@ -1239,7 +1239,7 @@ export default function SetlistsIndexScreen() {
                   <TextInput
                     value={editVersion}
                     onChangeText={setEditVersion}
-                    placeholder="e.g. Live from Sesame Street"
+                    placeholder="Add song title"
                     placeholderTextColor={colors.textMuted}
                     style={[
                       styles.input,

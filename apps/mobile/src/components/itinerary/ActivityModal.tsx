@@ -22,6 +22,7 @@ import {
   validateActivityInput,
 } from '@/lib/itinerary';
 import { useTheme } from '@/providers/AppProviders';
+import { formatTimeInput } from '@/lib/inputMasks';
 import { primitives, radii } from '@/theme/tokens';
 import type {
   EventItineraryActivity,
@@ -291,7 +292,7 @@ export function ActivityModal({
               <TextInput
                 value={name}
                 onChangeText={setName}
-                placeholder="e.g. Hotel Check-in or Dinner"
+                placeholder="Add activity title"
                 placeholderTextColor={primitives.neutral400}
                 style={[styles.input, errors.name ? styles.inputError : null]}
               />
@@ -367,9 +368,11 @@ export function ActivityModal({
                     <Text style={styles.label}>From (HH:mm) *</Text>
                     <TextInput
                       value={windowFrom}
-                      onChangeText={setWindowFrom}
-                      placeholder="19:00"
+                      onChangeText={(val) => setWindowFrom(formatTimeInput(val))}
+                      placeholder="HH:MM"
                       placeholderTextColor={primitives.neutral400}
+                      keyboardType="number-pad"
+                      maxLength={5}
                       style={[styles.input, errors.windowFrom ? styles.inputError : null]}
                     />
                     {errors.windowFrom ? <Text style={styles.errText}>{errors.windowFrom}</Text> : null}
@@ -378,9 +381,11 @@ export function ActivityModal({
                     <Text style={styles.label}>To (HH:mm) *</Text>
                     <TextInput
                       value={windowTo}
-                      onChangeText={setWindowTo}
-                      placeholder="20:00"
+                      onChangeText={(val) => setWindowTo(formatTimeInput(val))}
+                      placeholder="HH:MM"
                       placeholderTextColor={primitives.neutral400}
+                      keyboardType="number-pad"
+                      maxLength={5}
                       style={[styles.input, errors.windowTo ? styles.inputError : null]}
                     />
                     {errors.windowTo ? <Text style={styles.errText}>{errors.windowTo}</Text> : null}

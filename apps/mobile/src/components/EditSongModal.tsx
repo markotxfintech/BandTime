@@ -233,7 +233,7 @@ export function EditSongModal({ song, existingSongs, onClose, onSaved }: EditSon
                 <TextInput
                   value={version}
                   onChangeText={setVersion}
-                  placeholder="e.g. Live from Sesame Street"
+                  placeholder="Add song title"
                   placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,

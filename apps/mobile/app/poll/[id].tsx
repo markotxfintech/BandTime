@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { Button } from '@/components/Button';
 import {
   closeBandPoll,
@@ -26,7 +26,6 @@ import { BandFileIcon } from '@/components/BandTimeIcons';
 import { decodePollAttachments, formatFileDate } from '@/lib/files';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatShortDate, formatTimeRange } from '@/lib/scheduling';
-import { en } from '@/i18n/en';
 import { primitives, radii, spacing } from '@/theme/tokens';
 import type { AvailabilityVote, PollRecommendation } from '@/types/database';
 
@@ -43,10 +42,27 @@ const COMPACT_AVAILABILITY: ReadonlyArray<{
 export default function PollDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { user, bands } = useBandContext();
   const router = useRouter();
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
+
+  const compactAvailability = useMemo(
+    () =>
+      COMPACT_AVAILABILITY.map((o) => ({
+        ...o,
+        shortLabel:
+          o.value === 'preferred'
+            ? tr('Pref', 'Idealno')
+            : o.value === 'available'
+            ? tr('Avail', 'Mogu')
+            : o.value === 'maybe'
+            ? tr('Maybe', 'Možda')
+            : tr('No', 'Ne'),
+      })),
+    [tr]
+  );
 
   const { data: detail, isLoading: detailLoading, error: detailError, refetch } = useQuery({
     queryKey: ['poll-detail', id],
@@ -97,7 +113,7 @@ export default function PollDetailScreen() {
     mutationFn: ({ optionId, availability }: { optionId: string; availability: AvailabilityVote | null }) =>
       submitPollVote({ pollId: id!, optionId, availability }),
     onSuccess: () => invalidatePollCaches(),
-    onError: (err: Error) => Alert.alert('Could not record vote', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not record vote', 'Nije moguće zabeležiti glas'), err.message),
   });
 
   const publishMutation = useMutation({
@@ -129,21 +145,24 @@ export default function PollDetailScreen() {
     onSuccess: (res) => {
       invalidatePollCaches();
       if (res.resolved_event_id) {
-        Alert.alert('Event confirmed', 'The winning slot has been confirmed on the band calendar.');
+        Alert.alert(
+          tr('Event confirmed', 'Događaj potvrđen'),
+          tr('The winning slot has been confirmed on the band calendar.', 'Pobednički termin je potvrđen u kalendaru benda.')
+        );
       }
     },
-    onError: (err: Error) => Alert.alert('Could not resolve poll', err.message),
+    onError: (err: Error) => Alert.alert(tr('Could not resolve poll', 'Nije moguće rešiti glasanje'), err.message),
   });
 
   const handleResolveTap = (rec: PollRecommendation) => {
     if (rec.is_eligible === false) {
       Alert.alert(
-        'Confirm ineligible slot?',
-        `This option has unmet requirements:\n${rec.unmet_requirements.join('\n')}\n\nConfirm anyway?`,
+        tr('Confirm ineligible slot?', 'Potvrditi termin bez svih uslova?'),
+        `${tr('This option has unmet requirements:', 'Ova opcija nema ispunjene uslove:')}\n${rec.unmet_requirements.join('\n')}\n\n${tr('Confirm anyway?', 'Ipak potvrditi?')}`,
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: tr('Cancel', 'Otkaži'), style: 'cancel' },
           {
-            text: 'Confirm',
+            text: tr('Confirm', 'Potvrdi'),
             style: 'destructive',
             onPress: () => resolveMutation.mutate({ optionId: rec.option_id, overrideIneligible: true }),
           },
@@ -184,7 +203,7 @@ export default function PollDetailScreen() {
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} hitSlop={10}>
             <Text style={{ color: colors.brandSecondary, fontSize: 14, fontWeight: '700' }}>
-              ← Back
+              ← {tr('Back', 'Nazad')}
             </Text>
           </Pressable>
           {detail ? (
@@ -214,7 +233,13 @@ export default function PollDetailScreen() {
                 }}
               >
                 {detail.poll.status === 'open' && isPreliminary
-                  ? 'Preliminary'
+                  ? tr('Preliminary', 'U toku')
+                  : detail.poll.status === 'resolved'
+                  ? tr('Resolved', 'Rešeno')
+                  : detail.poll.status === 'closed'
+                  ? tr('Closed', 'Zatvoreno')
+                  : detail.poll.status === 'open'
+                  ? tr('Open', 'Otvoreno')
                   : detail.poll.status.charAt(0).toUpperCase() + detail.poll.status.slice(1)}
               </Text>
             </View>
@@ -231,9 +256,9 @@ export default function PollDetailScreen() {
             ]}
           >
             <Text style={{ color: colors.statusDanger, fontSize: 14 }}>
-              Could not load this poll.
+              {tr('Could not load this poll.', 'Nije moguće učitati ovo glasanje.')}
             </Text>
-            <Button label={en.states.retry} variant="secondary" onPress={() => refetch()} />
+            <Button label={t.states.retry} variant="secondary" onPress={() => refetch()} />
           </View>
         ) : (
           <>
@@ -241,9 +266,9 @@ export default function PollDetailScreen() {
             <View style={{ gap: 4 }}>
               <Text style={[styles.h1, { color: colors.textPrimary }]}>{detail.poll.title}</Text>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                {en.brand.pollSubheadline}
-                {detail.poll.min_attendance ? ` • Min ${detail.poll.min_attendance} available` : ''}
-                {detail.poll.deadline_at ? ` • Closes ${formatShortDate(detail.poll.deadline_at)}` : ''}
+                {t.brand.pollSubheadline}
+                {detail.poll.min_attendance ? ` • Min ${detail.poll.min_attendance} ${tr('available', 'dostupnih')}` : ''}
+                {detail.poll.deadline_at ? ` • ${tr('Closes', 'Zatvara se')} ${formatShortDate(detail.poll.deadline_at)}` : ''}
               </Text>
               {decodedDesc.cleanDescription ? (
                 <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>
@@ -266,7 +291,7 @@ export default function PollDetailScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <BandFileIcon size={16} color={primitives.yellow500} />
                   <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
-                    Attached files ({attachedFiles.length})
+                    {tr('Attached files', 'Priloženi fajlovi')} ({attachedFiles.length})
                   </Text>
                 </View>
                 {attachedFiles.map((f) => (
@@ -313,7 +338,7 @@ export default function PollDetailScreen() {
                 onPress={() => router.push(`/event/${detail.poll.resolved_event_id}`)}
                 style={styles.emeraldCta}
               >
-                <Text style={styles.emeraldCtaText}>Open confirmed event →</Text>
+                <Text style={styles.emeraldCtaText}>{tr('Open confirmed event →', 'Otvori potvrđeni događaj →')}</Text>
               </Pressable>
             ) : null}
 
@@ -326,8 +351,8 @@ export default function PollDetailScreen() {
               >
                 <Text style={{ color: primitives.violet300, fontSize: 13, fontWeight: '700' }}>
                   {detail.poll.results_visibility === 'after_close'
-                    ? en.polls.resultsHiddenAfterClose
-                    : en.polls.resultsHiddenAfterVote}
+                    ? t.polls.resultsHiddenAfterClose
+                    : t.polls.resultsHiddenAfterVote}
                 </Text>
                 {recommendations[0] ? (
                   <Text style={{ color: colors.textMuted, fontSize: 12 }}>
@@ -370,25 +395,25 @@ export default function PollDetailScreen() {
                       {isWinner ? (
                         <View style={[styles.tagPill, { backgroundColor: primitives.emerald900 }]}>
                           <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
-                            Confirmed winner
+                            {tr('Confirmed winner', 'Potvrđen pobednik')}
                           </Text>
                         </View>
                       ) : isBest ? (
                         <View style={[styles.tagPill, { backgroundColor: primitives.emerald900 }]}>
                           <Text style={{ color: primitives.emerald400, fontSize: 11, fontWeight: '700' }}>
-                            Recommended • Eligible
+                            {tr('Recommended • Eligible', 'Preporučeno • Ispunjava uslove')}
                           </Text>
                         </View>
                       ) : isIneligible ? (
                         <View style={[styles.tagPill, { backgroundColor: primitives.coral900 }]}>
                           <Text style={{ color: primitives.coral400, fontSize: 11, fontWeight: '700' }}>
-                            Ineligible
+                            {tr('Ineligible', 'Ne ispunjava uslove')}
                           </Text>
                         </View>
                       ) : (
                         <View style={[styles.tagPill, { backgroundColor: colors.bgElevated }]}>
                           <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
-                            Eligible
+                            {tr('Eligible', 'Ispunjava uslove')}
                           </Text>
                         </View>
                       )}
@@ -402,7 +427,7 @@ export default function PollDetailScreen() {
                           fontWeight: '700',
                         }}
                       >
-                        Score {rec.score ?? 0}
+                        {tr('Score', 'Skor')} {rec.score ?? 0}
                       </Text>
                     ) : null}
                   </View>
@@ -419,8 +444,8 @@ export default function PollDetailScreen() {
 
                   {!rec.results_hidden ? (
                     <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                      {rec.available_count ?? 0} available • {rec.maybe_count ?? 0} maybe •{' '}
-                      {rec.pending_count ?? 0} pending
+                      {rec.available_count ?? 0} {tr('available', 'mogu')} • {rec.maybe_count ?? 0} {tr('maybe', 'možda')} •{' '}
+                      {rec.pending_count ?? 0} {tr('pending', 'na čekanju')}
                     </Text>
                   ) : null}
 
@@ -434,7 +459,7 @@ export default function PollDetailScreen() {
                   {canVote ? (
                     detail.poll.voting_mode === 'availability' ? (
                       <View style={styles.voteRow}>
-                        {COMPACT_AVAILABILITY.map((opt) => {
+                        {compactAvailability.map((opt) => {
                           const selected = myVote?.availability === opt.value;
                           const count =
                             opt.value === 'preferred'
@@ -503,7 +528,7 @@ export default function PollDetailScreen() {
                       </View>
                     ) : (
                       <Button
-                        label={myVote ? 'Selected ✓' : 'Vote for this option'}
+                        label={myVote ? tr('Selected ✓', 'Izabrano ✓') : tr('Vote for this option', 'Glasaj za ovu opciju')}
                         variant={myVote ? 'success' : 'secondary'}
                         onPress={() =>
                           voteMutation.mutate({ optionId: rec.option_id, availability: null })
@@ -526,7 +551,7 @@ export default function PollDetailScreen() {
                       ]}
                     >
                       <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                        {rec.is_eligible === false ? 'Confirm slot anyway' : 'Confirm this slot'}
+                        {rec.is_eligible === false ? tr('Confirm slot anyway', 'Ipak potvrdi termin') : tr('Confirm this slot', 'Potvrdi ovaj termin')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -546,8 +571,8 @@ export default function PollDetailScreen() {
               >
                 <Text style={styles.emeraldCtaText}>
                   {resolveMutation.isPending
-                    ? 'Confirming event...'
-                    : `Confirm event (${
+                    ? tr('Confirming event...', 'Potvrđivanje događaja...')
+                    : `${tr('Confirm event', 'Potvrdi događaj')} (${
                         topRecommendation.start_at
                           ? formatShortDate(topRecommendation.start_at)
                           : topRecommendation.label
@@ -561,7 +586,7 @@ export default function PollDetailScreen() {
               <View style={styles.adminRow}>
                 {detail.poll.status === 'draft' ? (
                   <Button
-                    label={en.polls.publishPoll}
+                    label={t.polls.publishPoll}
                     variant="gradient"
                     onPress={() => publishMutation.mutate()}
                     loading={publishMutation.isPending}
@@ -569,7 +594,7 @@ export default function PollDetailScreen() {
                   />
                 ) : (
                   <Button
-                    label={en.polls.closePoll}
+                    label={t.polls.closePoll}
                     variant="ghost"
                     onPress={() => closeMutation.mutate()}
                     loading={closeMutation.isPending}

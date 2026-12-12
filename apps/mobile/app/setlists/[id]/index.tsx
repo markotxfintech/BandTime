@@ -745,7 +745,7 @@ export default function SetlistDetailScreen() {
                       setEditSetlistName(t);
                       if (editSetlistError) setEditSetlistError(null);
                     }}
-                    placeholder="e.g. Summer Festival Main Set"
+                    placeholder="Add setlist name"
                     placeholderTextColor={colors.textMuted}
                     style={[
                       styles.modalInput,

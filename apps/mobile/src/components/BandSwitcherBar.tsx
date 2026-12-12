@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronDown, Plus } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { useBandContext, useTheme } from '@/providers/AppProviders';
+import { useBandContext, useI18n, useTheme } from '@/providers/AppProviders';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { radii, spacing } from '@/theme/tokens';
-import { en } from '@/i18n/en';
 
 /**
  * Persistent top Band Switcher header pill (AC-02, AC-03).
  */
 export function BandSwitcherBar() {
   const { colors } = useTheme();
+  const { t, tr } = useI18n();
   const { bands, activeBand, selectBand } = useBandContext();
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -22,7 +22,7 @@ export function BandSwitcherBar() {
         <Pressable
           onPress={() => setOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel={en.bands.switchBand}
+          accessibilityLabel={t.bands.switchBand}
           style={[
             styles.pill,
             { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault },
@@ -35,7 +35,7 @@ export function BandSwitcherBar() {
             ]}
           />
           <Text style={[styles.bandName, { color: colors.textPrimary }]} numberOfLines={1}>
-            {activeBand ? activeBand.band.name : en.bands.allBands}
+            {activeBand ? activeBand.band.name : t.bands.allBands}
           </Text>
           <ChevronDown size={16} color={colors.textMuted} />
         </Pressable>
@@ -58,7 +58,7 @@ export function BandSwitcherBar() {
               fontWeight: '600',
             }}
           >
-            {en.bands.allBands}
+            {t.bands.allBands}
           </Text>
         </Pressable>
       </View>
@@ -75,7 +75,7 @@ export function BandSwitcherBar() {
             ]}
           >
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
-              {en.bands.switchBand}
+              {t.bands.switchBand}
             </Text>
 
             <ScrollView style={styles.list}>
@@ -102,7 +102,7 @@ export function BandSwitcherBar() {
                         {item.band.name}
                       </Text>
                       <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                        Role: {item.role}
+                        {tr('Role', 'Uloga')}: {item.role === 'owner' ? tr('Owner', 'Vlasnik') : item.role === 'admin' ? 'Admin' : tr('Member', 'Član')}
                       </Text>
                     </View>
                   </Pressable>
@@ -122,7 +122,7 @@ export function BandSwitcherBar() {
             >
               <Plus size={16} color={colors.brandPrimary} />
               <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 14 }}>
-                {en.onboarding.createBandButton}
+                {t.onboarding.createBandButton}
               </Text>
             </Pressable>
           </View>

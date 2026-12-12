@@ -1,3 +1,5 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
 import type {
   Band,
@@ -214,5 +216,109 @@ export async function leaveBandRpc(bandId: string): Promise<void> {
 
 export async function deleteBandRpc(bandId: string): Promise<void> {
   const { error } = await supabase.rpc('delete_band', { p_band_id: bandId });
+  if (error) throw error;
+}
+
+export async function updateBandProfile(
+  bandId: string,
+  patch: {
+    instagram_url?: string | null;
+    website_url?: string | null;
+    google_drive_url?: string | null;
+    avatar_url?: string | null;
+    gallery_urls?: string[];
+  }
+): Promise<Band> {
+  const { data, error } = await supabase
+    .from('bands')
+    .update(patch)
+    .eq('id', bandId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Band;
+}
+
+export const MAX_BAND_PHOTO_BYTES = 8 * 1024 * 1024; // 8 MB upper limit per photo
+
+export async function uploadBandMediaImage(params: {
+  bandId: string;
+  uri: string;
+  mimeType?: string | null;
+  slot: string;
+}): Promise<string> {
+  const response = await fetch(params.uri);
+  const arrayBuffer = await response.arrayBuffer();
+  if (arrayBuffer.byteLength > MAX_BAND_PHOTO_BYTES) {
+    const mb = (arrayBuffer.byteLength / (1024 * 1024)).toFixed(1);
+    throw new Error(`Photo is ${mb} MB. Maximum allowed size per photo is 8 MB.`);
+  }
+  const contentType = params.mimeType || 'image/jpeg';
+  const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+  const path = `${params.bandId}/${params.slot}_${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage.from('band-media').upload(path, arrayBuffer, {
+    contentType,
+    upsert: true,
+  });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from('band-media').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/**
+ * Downloads a full-resolution band photo to a temporary file and opens the native OS share sheet
+ * (Instagram, WhatsApp, AirDrop, Email, Files, etc.).
+ */
+export async function shareBandMediaPhoto(url: string, label = 'band-photo'): Promise<void> {
+  const available = await Sharing.isAvailableAsync();
+  if (!available) {
+    throw new Error('Sharing is not available on this device.');
+  }
+  const extMatch = url.match(/\.(png|webp|jpe?g)(?:$|\?)/i);
+  const ext = extMatch?.[1]?.toLowerCase() ?? 'jpg';
+  const safeBase = label.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'band-photo';
+  const targetUri = `${FileSystem.cacheDirectory ?? ''}${safeBase}_${Date.now()}.${ext}`;
+  const downloaded = await FileSystem.downloadAsync(url, targetUri);
+  await Sharing.shareAsync(downloaded.uri, {
+    mimeType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg',
+    dialogTitle: 'Share band photo',
+  });
+}
+
+export async function uploadProfileAvatar(params: {
+  userId: string;
+  uri: string;
+  mimeType?: string | null;
+}): Promise<string> {
+  const response = await fetch(params.uri);
+  const arrayBuffer = await response.arrayBuffer();
+  const contentType = params.mimeType || 'image/jpeg';
+  const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+  const path = `${params.userId}/avatar_${Date.now()}.${ext}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from('profile-avatars')
+    .upload(path, arrayBuffer, { contentType, upsert: true });
+  if (uploadErr) throw uploadErr;
+
+  const { data } = supabase.storage.from('profile-avatars').getPublicUrl(path);
+  const publicUrl = data.publicUrl;
+
+  const { error: updErr } = await supabase
+    .from('profiles')
+    .update({ avatar_path: publicUrl })
+    .eq('id', params.userId);
+  if (updErr) throw updErr;
+
+  return publicUrl;
+}
+
+export async function removeProfileAvatar(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('profiles')
+    .update({ avatar_path: null })
+    .eq('id', userId);
   if (error) throw error;
 }
