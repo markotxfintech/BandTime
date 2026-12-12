@@ -75,9 +75,9 @@ export const INTRO_SLIDES: ReadonlyArray<IntroSlide> = [
   },
   {
     id: 'equipment',
-    eyebrow: '04 • GEAR & CARNET',
+    eyebrow: '04 • GEAR & PDF',
     headline: 'Equipment & Gear',
-    body: 'Track personal and band-owned gear with serial numbers, weights, and values. Link gear checklists directly to gigs and export ATA Carnets for borders.',
+    body: 'Track personal and band-owned gear with serial numbers, weights, and values. Link gear checklists directly to gigs and export a print-ready PDF for any item or rig.',
     actionLabel: 'Open equipment',
     route: '/equipment',
     icon: 'equipment',

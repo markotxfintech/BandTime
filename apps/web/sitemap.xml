@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://bandtime.app/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/sr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/support</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/support" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/support" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/support" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/sr/support</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/support" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/support" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/support" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/privacy" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/privacy" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/sr/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/privacy" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/privacy" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/terms</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/terms" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/terms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/terms" />
+  </url>
+  <url>
+    <loc>https://bandtime.app/sr/terms</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bandtime.app/terms" />
+    <xhtml:link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/terms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bandtime.app/terms" />
+  </url>
+</urlset>

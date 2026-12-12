@@ -4,8 +4,8 @@ import type { CopyDictionary } from './index';
 export const sr: CopyDictionary = {
   brand: {
     name: 'BandTime',
-    slogan: 'U ritmu',
-    heroSubheadline: 'Planiraj manje. Sviraj više.',
+    slogan: 'In the pocket', // brand slogan – never translated (PRD §18.1)
+    heroSubheadline: 'Plan less. Play more.', // brand tagline – never translated (PRD §18.1)
     pollSubheadline: 'Manje priče. Više tona.',
     calendarHeadline: 'Svi tvoji bendovi. Jedan ritam.',
   },

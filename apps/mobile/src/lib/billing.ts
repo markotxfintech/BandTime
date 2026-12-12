@@ -75,7 +75,7 @@ export const INCLUDED_FEATURES = [
   'Unlimited band workspaces under one account',
   'Full access to Calendar, Polls, Setlists & Live Stage Mode',
   'Multi-day Touring Itineraries & Print PDF Exports',
-  'Gear Inventory, Gear Groups & ATA Carnet Exports',
+  'Gear Inventory, Gear Groups & PDF Exports',
   'Band File Library (Docs, Audio, Video, Photos) & Event Attachments',
   'Encrypted Personal Touring Document Vault',
 ] as const;

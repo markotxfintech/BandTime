@@ -2,6 +2,25 @@
 
 All notable changes to BandTime are documented in this file.
 
+## [Unreleased] — Website Serbian localization & PRD v1.4 (2026-12-12, branch `feature/web-sr-locale`)
+
+> **Note for Antigravity / AI agents:** this work is done – do not redo or revert it. Rules live in PRD §18.1 and §18.6.
+
+### Added
+- **Serbian website (`apps/web/sr/`):** Latin-script mirrors of `/`, `/support`, `/privacy`, `/terms` at `/sr/…`.
+- **`apps/web/i18n.js`:** EN/SR switcher logic, saved choice (`localStorage.bandtime_lang`), first-visit redirect for `sr/hr/bs/sh/cnr` browsers, in-place translation (`BT.localize`, `BT.t`) for `/confirmed`, `/join`, `/open` (their URLs are unchanged).
+- **SEO:** `canonical`, `hreflang` (`en`/`sr`/`x-default`), `og:locale`, `apps/web/sitemap.xml`, `apps/web/robots.txt`.
+- EN/SR switch styles and tighter header spacing for medium and small widths (`apps/web/styles.css`).
+
+### Changed
+- Website copy (English and Serbian) uses the spaced en dash "–" instead of the em dash "—".
+- Slogans *"In The Pocket"* and *"Plan less. Play more."* stay in English on Serbian pages.
+- Removed the incorrect "ATA Carnet export" claim from the website (home, pricing, support, terms – EN and SR); the feature is now described as *"Gear Inventory & PDF Document Export"* (PDF sheets per item or gear group).
+- **Mobile app:** same correction in the paywall feature list (`src/lib/billing.ts` → "Gear Inventory, Gear Groups & PDF Exports") and the Equipment intro slide (`src/lib/intro.ts`, Serbian in `app/intro.tsx`).
+- **PRD v1.4 (`bandtime_prd_v1_0.md`):** Serbian added as a shipped language (§1, §12, §15); new §18.6 Website Localization; slogan rule (§18.1); §18.4 rewritten to match the live landing page; §18.5 lists all functional routes incl. `/open` and the `/sr/` legal mirrors; duplicate section 15 renumbered (Touring §16, Files §17, Website §18, Monetization §19); Phase 5 and open decisions cleaned up; member swipe (§16.4) aligned with §17.3.
+
+- **Mobile app:** Serbian copy keeps the slogans in English (`apps/mobile/src/i18n/sr.ts` `brand.slogan` / `heroSubheadline`, Home tagline in `app/(tabs)/index.tsx`), per PRD §18.1.
+
 ## [Unreleased] — Phase 4.5 / v1.1 (Touring Documents, Member Tiers, Setlist Hold+Drag & Event Itinerary Foundation)
 
 ### Added
