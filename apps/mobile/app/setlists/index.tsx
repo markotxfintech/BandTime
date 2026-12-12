@@ -600,6 +600,28 @@ export default function SetlistsIndexScreen() {
             </View>
           ) : null}
 
+          {/* Large prominent My Songs CTA below filters (matches New event button scale) */}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push('/songs' as never)}
+            style={{
+              minHeight: 46,
+              borderRadius: radii.md,
+              backgroundColor: primitives.violet500,
+              borderWidth: 1,
+              borderColor: primitives.violet400,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 16,
+              flexDirection: 'row',
+              gap: 8,
+            }}
+          >
+            <Text style={{ color: primitives.white, fontSize: 14, fontWeight: '800' }}>
+              ♪ {tr('My songs', 'Moje pesme')}
+            </Text>
+          </TouchableOpacity>
+
           {tab === 'setlists' && isAdmin && visibleSetlists.length > 0 ? (
             <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
               Swipe right to {setlistFilter === 'archived' ? 'restore' : 'archive'} • Swipe left to
@@ -607,25 +629,10 @@ export default function SetlistsIndexScreen() {
             </Text>
           ) : null}
 
-          {tab === 'songs' ? (
-            <View style={[styles.rowBetween, { marginTop: -4 }]}>
-              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', flex: 1 }}>
-                {isAdmin && songs.length > 0 ? 'Swipe right to edit • Swipe left to delete' : ''}
-              </Text>
-              <Pressable
-                onPress={() => router.push('/songs' as never)}
-                style={{
-                  backgroundColor: colors.brandVioletSubtle,
-                  borderRadius: 999,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                }}
-              >
-                <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
-                  ♪ {tr('My songs', 'Moje pesme')}
-                </Text>
-              </Pressable>
-            </View>
+          {tab === 'songs' && isAdmin && songs.length > 0 ? (
+            <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
+              {tr('Swipe right to edit • Swipe left to delete', 'Prevuci udesno za izmenu • Prevuci ulevo za brisanje')}
+            </Text>
           ) : null}
 
           {/* Member Song Suggestion Form */}
@@ -1086,6 +1093,20 @@ export default function SetlistsIndexScreen() {
                         { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
                       ]}
                     >
+                      {hasChart(song) || song.source_song_id ? (
+                        <Text
+                          style={{
+                            color: colors.textMuted,
+                            fontSize: 9.5,
+                            fontWeight: '600',
+                            opacity: 0.72,
+                            alignSelf: 'flex-end',
+                            marginBottom: -4,
+                          }}
+                        >
+                          Powered by SuBeato
+                        </Text>
+                      ) : null}
                       <View style={styles.rowBetween}>
                         <Text
                           style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 }}
@@ -1172,6 +1193,18 @@ export default function SetlistsIndexScreen() {
                         { backgroundColor: colors.bgSurface, borderColor: colors.brandVioletSubtle },
                       ]}
                     >
+                      <Text
+                        style={{
+                          color: colors.textMuted,
+                          fontSize: 9.5,
+                          fontWeight: '600',
+                          opacity: 0.72,
+                          alignSelf: 'flex-end',
+                          marginBottom: -4,
+                        }}
+                      >
+                        Powered by SuBeato
+                      </Text>
                       <View style={styles.rowBetween}>
                         <Text
                           style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700', flex: 1 }}

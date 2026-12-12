@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
@@ -20,6 +20,11 @@ function RootNavigator() {
   const router = useRouter();
   const lastHandledUrlRef = useRef<string | null>(null);
   const introCheckedForUserRef = useRef<string | null>(null);
+  const lastHandledNotifIdRef = useRef<string | null>(null);
+  const [pendingNotif, setPendingNotif] = useState<{
+    deepLink: string;
+    bandId: string | null;
+  } | null>(null);
 
   // Handle email verification / magic-link deep links opening the app
   useEffect(() => {
@@ -56,23 +61,55 @@ function RootNavigator() {
     };
   }, [router]);
 
-  // Handle tapping a push or scheduled reminder notification -> deep-link safely
+  // Queue tapping a push or scheduled reminder notification (warm + cold start)
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const enqueueFromResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const notifId = response.notification.request.identifier;
+      if (notifId && lastHandledNotifIdRef.current === notifId) return;
       const data = response.notification.request.content.data as
         | { deepLink?: string | null; bandId?: string | null }
         | undefined;
-      if (!data?.deepLink) return;
-      const check = resolveAuthorizedNotificationRoute(
-        { band_id: data.bandId ?? null, deep_link: data.deepLink },
-        bands
-      );
-      if (check.allowed && check.route) {
-        router.push(check.route as never);
-      }
+      if (!data?.deepLink || typeof data.deepLink !== 'string') return;
+      if (notifId) lastHandledNotifIdRef.current = notifId;
+      setPendingNotif({
+        deepLink: data.deepLink,
+        bandId: typeof data.bandId === 'string' ? data.bandId : null,
+      });
+    };
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then(enqueueFromResponse)
+      .catch(() => {});
+
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      enqueueFromResponse(response);
     });
     return () => sub.remove();
-  }, [bands, router]);
+  }, []);
+
+  // Safely navigate to queued notification route ONLY after auth & Stack are mounted
+  useEffect(() => {
+    if (authLoading || !session || !pendingNotif) return;
+    if (pendingNotif.bandId && bands.length === 0) return;
+
+    const target = pendingNotif;
+    setPendingNotif(null);
+
+    const check = resolveAuthorizedNotificationRoute(
+      { band_id: target.bandId, deep_link: target.deepLink },
+      bands
+    );
+    if (check.allowed && check.route) {
+      requestAnimationFrame(() => {
+        try {
+          router.push(check.route as never);
+        } catch {
+          // Never crash the app if navigation state is transiently unavailable
+        }
+      });
+    }
+  }, [authLoading, session, pendingNotif, bands, router]);
 
   useEffect(() => {
     if (authLoading) return;

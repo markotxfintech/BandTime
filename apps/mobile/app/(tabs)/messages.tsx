@@ -361,6 +361,18 @@ export default function MessagesScreen() {
   useEffect(() => {
     if (!isFocused || channelTab !== 'announcements' || !announcementsConv || !userId || !activeBandId) return;
     const latest = feedMessages[feedMessages.length - 1];
+    // Immediately clear unread dot optimistically so FloatingTabBar updates with zero delay
+    queryClient.setQueryData<Array<{ conversation_id: string; unread_count: number }>>(
+      queryKeys.bandConversations(userId, activeBandId),
+      (prev) =>
+        prev
+          ? prev.map((c) =>
+              c.conversation_id === announcementsConv.conversation_id
+                ? { ...c, unread_count: 0 }
+                : c
+            )
+          : prev
+    );
     markConversationRead(announcementsConv.conversation_id, latest?.id ?? null)
       .then(() => {
         queryClient.invalidateQueries({

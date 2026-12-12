@@ -175,6 +175,18 @@ export default function MySongsScreen() {
                   { backgroundColor: pressed ? colors.bgElevated : colors.bgSurface, borderColor: colors.borderSubtle },
                 ]}
               >
+                <Text
+                  style={{
+                    color: colors.textMuted,
+                    fontSize: 9.5,
+                    fontWeight: '600',
+                    opacity: 0.72,
+                    alignSelf: 'flex-end',
+                    marginBottom: -4,
+                  }}
+                >
+                  Powered by SuBeato
+                </Text>
                 <View style={styles.rowBetween}>
                   <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 }} numberOfLines={1}>
                     {song.title}

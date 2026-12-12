@@ -22,6 +22,7 @@ interface ExpoPushMessage {
   body: string;
   priority: 'high' | 'default';
   sound: 'default' | null;
+  badge: number;
   data: {
     notificationId: string;
     category: string;
@@ -31,7 +32,11 @@ interface ExpoPushMessage {
 
 const FORBIDDEN_PUSH_FIELDS = ['email', 'phone', 'address', 'serial_number', 'purchase_price', 'other_band_name'];
 
-export function sanitizePushPayload(delivery: ClaimedDelivery, token: string): ExpoPushMessage {
+export function sanitizePushPayload(
+  delivery: ClaimedDelivery,
+  token: string,
+  badgeCount = 1
+): ExpoPushMessage {
   const safeTitle = delivery.title.slice(0, 120);
   const safeBody = delivery.body.slice(0, 240);
   const payload: ExpoPushMessage = {
@@ -40,6 +45,7 @@ export function sanitizePushPayload(delivery: ClaimedDelivery, token: string): E
     body: safeBody,
     priority: delivery.priority === 'high' ? 'high' : 'default',
     sound: 'default',
+    badge: Math.max(1, badgeCount),
     data: {
       notificationId: delivery.notification_id,
       category: delivery.category,
@@ -101,6 +107,20 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Compute unread notification badge count per recipient for the app icon badge
+  const uniqueUserIds = Array.from(new Set(rows.map((r) => r.user_id)));
+  const badgeByUser = new Map<string, number>();
+  if (uniqueUserIds.length > 0) {
+    const { data: unreadRows } = await admin
+      .from('notifications')
+      .select('user_id')
+      .in('user_id', uniqueUserIds)
+      .is('read_at', null);
+    for (const u of (unreadRows ?? []) as Array<{ user_id: string }>) {
+      badgeByUser.set(u.user_id, (badgeByUser.get(u.user_id) ?? 0) + 1);
+    }
+  }
+
   const messages: Array<{ deliveryId: string; token: string; msg: ExpoPushMessage }> = [];
   let skipped = 0;
 
@@ -114,11 +134,12 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
+    const userBadge = badgeByUser.get(row.user_id) ?? 1;
     for (const token of row.expo_push_tokens) {
       messages.push({
         deliveryId: row.delivery_id,
         token,
-        msg: sanitizePushPayload(row, token),
+        msg: sanitizePushPayload(row, token, userBadge),
       });
     }
   }

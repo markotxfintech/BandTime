@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchBandConversations,
@@ -96,13 +97,32 @@ export function FloatingTabBar({
   }, [notifications]);
 
   const tabHasBadge = useMemo<Record<string, boolean>>(() => {
-    const hasUnreadMessages = conversations.some((c) => (c.unread_count ?? 0) > 0);
+    const hasUnreadMessages = conversations.some(
+      (c) => c.conversation_type !== 'system' && (c.unread_count ?? 0) > 0
+    );
     return {
       calendar: unreadNotifsByTab.calendar.length > 0,
       polls: unreadNotifsByTab.polls.length > 0,
       messages: hasUnreadMessages,
     };
   }, [conversations, unreadNotifsByTab]);
+
+  // Keep the OS app icon badge count (WhatsApp-style) synced with unread messages + alerts
+  const appIconBadgeCount = useMemo(() => {
+    const unreadMessageCount = conversations
+      .filter((c) => c.conversation_type !== 'system')
+      .reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
+    const nonMessageUnreadAlerts = notifications.filter((n) => {
+      if (n.read_at) return false;
+      const haystack = `${n.category ?? ''} ${n.entity_type ?? ''}`.toLowerCase();
+      return !['message', 'chat', 'announcement'].some((kw) => haystack.includes(kw));
+    }).length;
+    return unreadMessageCount + nonMessageUnreadAlerts;
+  }, [conversations, notifications]);
+
+  useEffect(() => {
+    void Notifications.setBadgeCountAsync(userId ? appIconBadgeCount : 0).catch(() => {});
+  }, [userId, appIconBadgeCount]);
 
   const clearTabNotifications = (routeName: string) => {
     if (!userId) return;
@@ -115,6 +135,12 @@ export function FloatingTabBar({
         ? unreadNotifsByTab.messages
         : [];
     if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const nowIso = new Date().toISOString();
+    queryClient.setQueryData<Array<{ id: string; read_at: string | null }>>(
+      queryKeys.notifications(userId),
+      (prev) => (prev ? prev.map((n) => (idSet.has(n.id) ? { ...n, read_at: nowIso } : n)) : prev)
+    );
     void markNotificationsRead(ids)
       .then(() => {
         queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) });
