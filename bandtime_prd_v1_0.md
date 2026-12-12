@@ -1,6 +1,23 @@
-# BandTime — PRD v1.3 (Product, Monetization & Website Source of Truth)
+<!--
+NOTE FOR ANTIGRAVITY / AI AGENTS — PRD v1.4 (2026-12-12, Claude Code, branch feature/web-sr-locale)
+Already done in this revision, do not redo or revert:
+  * Serbian (sr-Latn) is a shipped language for bandtime.app and the mobile app (§1, §12, §15, §18.6).
+  * New §18.6 Website Localization: /sr/ mirror pages, in-place translation of /confirmed, /join, /open,
+    EN/SR switcher, hreflang/canonical/sitemap, Serbian copy rules.
+  * Slogans "In The Pocket" and "Plan less. Play more." are never translated (§18.1).
+  * Website copy uses the en dash "–" (spaced), never the em dash "—" — English and Serbian (§18.6).
+  * §18.4 now describes the live landing page (14-day trial + pricing) instead of the old Private Beta brief.
+  * Duplicate section number 15 fixed: Touring is now §16, Files §17, Website §18, Monetization §19.
+  * The app does NOT generate ATA Carnet documents: it exports PDF gear sheets (item / gear group). Website and PRD copy
+    say "Gear Inventory & PDF Document Export" / "Inventar opreme i izvoz dokumenata u PDF formatu" (§18.4, §18.6).
+    Same correction done in the app paywall (src/lib/billing.ts) and Equipment intro slide (src/lib/intro.ts, app/intro.tsx).
+  * Phase 5 list and open decisions cleaned up (delivered/decided items removed); member swipe (§16.4) aligned with §17.3.
+Also done: mobile app Serbian copy keeps the slogans in English (apps/mobile/src/i18n/sr.ts brand.slogan / heroSubheadline, Home tagline).
+-->
 
-English product, monetization, architecture, and website source of truth for **BandTime (`bandtime.app`)** — **"In The Pocket"** (*"Plan less. Play more."*). Approved product direction is multi-band foundation, structured availability voting, unified conflict-aware calendar with multi-day spans & swipe navigation, touring & gig logistics, setlists, band file management, and uniform cross-platform subscriptions.
+# BandTime — PRD v1.4 (Product, Monetization & Website Source of Truth)
+
+English product, monetization, architecture, and website source of truth for **BandTime (`bandtime.app`)** — **"In The Pocket"** (*"Plan less. Play more."*). Approved product direction is multi-band foundation, structured availability voting, unified conflict-aware calendar with multi-day spans & swipe navigation, touring & gig logistics, setlists, band file management, uniform cross-platform subscriptions, and an English + Serbian (Latin script) interface for the app and website.
 
 ## 1. Product overview
 
@@ -8,7 +25,7 @@ English product, monetization, architecture, and website source of truth for **B
 
 Approved direction: multi-band workspace isolation, structured voting, unified personal calendar with private cross-band conflict detection, live setlist building, touring/transport logistics, and band file management.
 
-Production stack & rollout: iOS and Android (React Native / Expo), English interface, Supabase Cloud EU (Frankfurt) backend with strict Row-Level Security, Resend transactional email (`noreply@bandtime.app`), and Netlify hosting for `bandtime.app`.
+Production stack & rollout: iOS and Android (React Native / Expo), English and Serbian (Latin script, `sr-Latn`) interface in the app and on `bandtime.app` (see §18.6), Supabase Cloud EU (Frankfurt) backend with strict Row-Level Security, Resend transactional email (`noreply@bandtime.app`), and Netlify hosting for `bandtime.app`.
 
 One account can belong to multiple independent band workspaces. Each workspace owns its events, polls, members, messages, songs, setlists, shared files, itineraries, and shared equipment. Personal calendar, personal touring documents, and personal equipment belong strictly to the user.
 
@@ -143,7 +160,7 @@ Mandatory: multi-tenant isolation, per-band RBAC, PostgreSQL Row-Level Security 
 
 Proposed stack: React Native + Expo, TypeScript, Expo Router, Supabase Auth/PostgreSQL/Realtime/Storage, Edge Functions or database functions, scheduled backend jobs, Expo Push Service, React Hook Form + Zod, TanStack Query and GitHub. Validate versions, compatibility, costs and deployment prerequisites before coding.
 
-Non-functional requirements: iOS/Android portrait, light/dark themes, 12/24-hour and locale date formats, kg/lb, multiple currencies, translation-ready architecture, accessible contrast/text/screen readers, cached calendar and event details for offline reading, reconnect/refresh, loading/error/retry/empty states, pagination, reliable backups. Voting and messaging need internet in MVP. Mark cached data as stale and clear protected cache when membership is revoked or user logs out.
+Non-functional requirements: iOS/Android portrait, light/dark themes, 12/24-hour and locale date formats, kg/lb, multiple currencies, translation-ready architecture (shipped locales: `en`, `sr-Latn`; app copy in `apps/mobile/src/i18n/`), accessible contrast/text/screen readers, cached calendar and event details for offline reading, reconnect/refresh, loading/error/retry/empty states, pagination, reliable backups. Voting and messaging need internet in MVP. Mark cached data as stale and clear protected cache when membership is revoked or user logs out.
 
 ## 13. Delivery roadmap and scope
 
@@ -155,7 +172,7 @@ Phase 3 — Communication: independent chat, announcements, event discussions, i
 
 Phase 4 — Resources: personal/band inventory, sharing, equipment checklist, song library, setlists, event links.
 
-Phase 5 — Post-MVP: recurring events, external calendars, venue directory, transport planning, equipment PDF/Excel export (including international travel inventory), expenses, gig revenue, fee splitting, contracts/documents, stage plot, technical rider, concert history, guest musicians, AI assistant. Do not implement without approval.
+Phase 5 — Post-MVP: recurring events, external calendars, venue directory, equipment Excel export, ATA Carnet document generation, expenses, gig revenue, fee splitting, contracts, stage plot builder, technical rider, concert history, AI assistant. Do not implement without approval. Already approved and delivered, so removed from this list: transport planning, gig itineraries and print PDFs, equipment PDF export (single item and gear group sheets), personal touring documents and event-only guests/crew (§16).
 
 Release gate: complete and test phases 1–4, prioritising correctness and isolation over visual polish. Deliver incrementally; do not build everything in one step.
 
@@ -217,9 +234,11 @@ AC-26 | Private conflict without consent → no details exposed to Admin.
 
 Measure band activation (additional member + event), invitation acceptance, poll participation, time to decision (primary), event RSVP/attendance confirmation rate, conflicts detected, weekly active bands and retention. RSVP is not evidence of actual physical attendance.
 
-Open decisions: final name, pricing/business model, web client, member/band limits, exact role and privacy defaults beyond the specified rules, localisation rollout, notification infrastructure/costs, retention/deletion policy, final technology versions. Confirm these without silently expanding scope.
+Open decisions: web client, member/band limits, exact role and privacy defaults beyond the specified rules, notification infrastructure/costs, retention/deletion policy, final technology versions, further languages beyond English and Serbian. Confirm these without silently expanding scope.
 
-Positioning: Less organising. More playing. Alternative: Your bands. Your music. One place. Other name ideas: BandTime, BandHub, InTune, BandMate, SoundCrew, Backstage, BandReady, BandFlow.
+Decided since v1.0: name **BandTime** (`bandtime.app`), pricing (§19.1), languages English + Serbian Latin (§18.6).
+
+Positioning: final tagline *"Plan less. Play more."* with the slogan *"In The Pocket"* (§18.1).
 
 The agreed conclusion is to build the multi-band foundation, structured voting and cross-band calendar first. Proposed details are working defaults pending implementation review, not independent user approval of every parameter.
 
@@ -233,11 +252,11 @@ Suggested test fixtures: user A is Owner of Band A and Member of Band B; user B 
 
 ---
 
-## 15. Touring, Production & Logistics Extensions (v1.1)
+## 16. Touring, Production & Logistics Extensions (v1.1)
 
 The following capabilities extend BandTime v1.0 while reusing the same Supabase schema, band-isolation RLS helpers (`is_band_member`, `is_band_admin`, `is_event_visible`), authentication, and dark studio design system.
 
-### 15.1 Event Itinerary & Transport (Concerts / Gigs / Travel)
+### 16.1 Event Itinerary & Transport (Concerts / Gigs / Travel)
 - **Scope:** Enabled for `concert_gig` and `travel` events (extending `public.events` with `departure_city`, `destination_city`, and `logistics_notes` — e.g., *"Bring passports, ATA Carnet docs, stage attire"*).
 - **Multi-Day Chronological Itinerary:** Supports 10 optional, repeatable activity types (`assembly`, `departure`, `travel`, `accommodation`, `soundcheck`, `meal`, `concert`, `return_departure`, `arrival`, `other`) with either **Fixed Time** (`HH:mm`, 24-hour) or **Time Window** (`From`–`To`, supporting overnight end dates), formatted as `DD/MM/YYYY` in the event IANA time zone (default `Europe/Belgrade`).
 - **Google Maps & Contacts:** Accepts verified HTTPS Google Maps pin links (`maps.app.goo.gl`, `google.com/maps`) and provides a non-verified URL-encoded search link fallback when only an address is provided. Driver phones expose normalized `tel:` links.
@@ -246,26 +265,26 @@ The following capabilities extend BandTime v1.0 while reusing the same Supabase 
 - **Activity Participation Scoping:** Activities default to all event participants or can be scoped to explicit participant IDs; empty selected scopes (e.g., after participant removal) are flagged for review.
 - **Trip Mode & Print PDF:** Read-only Trip Mode hides edit/delete chrome on the road; `Print / Export PDF` (`expo-print` + `expo-sharing`) outputs a print-friendly itinerary, pinned Trip Notes banner, map URLs as text, and transport manifests.
 
-### 15.2 Personal Touring Documents & Audit Log
+### 16.2 Personal Touring Documents & Audit Log
 - Band members may privately store touring documents (`Passport`, `Personal ID` front & back, `Musician License`) in `user_personal_documents` with strict self + Band Admin RLS, PDF export with embedded base64 photos, and immutable `document_share_logs`.
 
-### 15.3 Equipment Gear Groups & Admin ATA Carnet Access
+### 16.3 Equipment Gear Groups & Admin ATA Carnet Access
 - Owners retain edit/view access to their equipment across all bands; Band Admins gain read-only **ATA Carnet** access to valuation and serial numbers on gear shared with their band.
 - Reusable **Gear Groups** (`equipment_groups`, `equipment_group_items`) allow bundling gear per touring rig or gig.
 
-### 15.4 Member Permanent / Reserve Tiers & Swipe Actions
-- `band_members.member_tier` distinguishes `permanent` members from `reserve` (sub) members, with Admin-only filtering (`All | Permanent | Reserves | Inactive`), bidirectional card swipe (`Right → Archive/Restore`, `Left → Remove`), and Admin member edit sheet.
+### 16.4 Member Permanent / Reserve Tiers & Swipe Actions
+- `band_members.member_tier` distinguishes `permanent` members from `reserve` (sub) members, with Admin-only filtering (`All | Permanent | Reserves | Inactive`), bidirectional card swipe (`Right → Edit` via the unified member edit sheet in §17.3, `Left → Remove`); archiving/restoring is done by setting Status to Inactive/Active in that sheet.
 
-### 15.5 Scheduling & Setlist Usability Upgrades
+### 16.5 Scheduling & Setlist Usability Upgrades
 - **Single-Date Scheduling Polls:** `date_time` and `event_option` polls may publish with **1+** options (with quick `+ Same day, new time` and `+ Add date` controls).
 - **Setlist Builder:** Live prefix-first song autocomplete against the band song library (`Add song`), native **Hold + Drag anywhere on card** vertical reordering (`RNLongPressGestureRecognizer` with zero mid-drag re-renders), bidirectional swipe (`Right → Edit`, `Left → Delete`), and Live Stage Now Playing mode.
 
 
 ---
 
-## 16. File Management, Dashboard & UX Refinements (v1.2)
+## 17. File Management, Dashboard & UX Refinements (v1.2)
 
-### 16.1 Band File Management & Event Attachments
+### 17.1 Band File Management & Event Attachments
 - **Dedicated File Management Library:** Per-band private file repository backed by `public.band_files`, `public.event_files`, and private Supabase Storage bucket `band-files` (50 MB per file).
 - **4 Strictly Validated Categories:**
   - **Document:** `PDF`, `DOCX`
@@ -279,33 +298,34 @@ The following capabilities extend BandTime v1.0 while reusing the same Supabase 
 - **File List & Swipe Actions:** Filterable by `All | Document | Photo | Audio | Video`; each row shows **Name** (plus version badge), **Type** (category + format + size), and **Date added** (`DD/MM/YYYY`). Unified swipe actions: **Swipe Right → Edit** (Rename + native Export/Share sheet) and **Swipe Left → Delete**.
 - **Event File Attachments & Indicator:** Event creation provides an **`Attach file +`** button opening a full-screen searchable Band File Database picker (with 4 category tabs, multi-select, and an in-modal **`From phone`** upload sheet for Admins). Event cards on Calendar and Home Dashboard display a bold yellow folded-corner document icon (`BandFileIcon`) whenever files are attached.
 
-### 16.2 Home Dashboard & Manual Setlist Linking
+### 17.2 Home Dashboard & Manual Setlist Linking
 - **Going-Only Upcoming Event Hero Cards:** The vivid yellow hero section on the Band Dashboard shows **only** upcoming events where the user has RSVP'd **Going** — displaying up to **3 cards** ordered chronologically (earliest date first).
 - **Explicit Admin Setlist Linking:** Event creation includes an optional **"Link setlist"** selector backed by `public.event_setlists` (defaults to **None**; never auto-attaches a setlist). Event Detail shows the linked setlist or `None linked`.
 
-### 16.3 Account Ownership, Unified Member Swipe & Date Typing
+### 17.3 Account Ownership, Unified Member Swipe & Date Typing
 - **Unified Member Swipe Edit:** Member cards keep only **Documents** as an inline button; **Swipe Right → Edit** opens one unified modal where **Account Name** (`First name`, `Last name`, `Nickname`) is editable **exclusively by the account owner** (enforced in UI and by `profiles_update_self` RLS — neither Band Admins nor Band Owners can edit another user's name), while **Permanent/Sub tier, Status, Band Role, Instruments, and Musical Roles** are editable by Band Owner/Admin.
 - **Direct Date Typing on Personal Documents:** `Date issued` and `Valid thru date` support both direct numeric typing (`YYYY-MM-DD` with auto-hyphens) and tapping the calendar icon for the visual modal picker.
 
-### 16.4 Verified Email Onboarding & Production Cloud Stack
+### 17.4 Verified Email Onboarding & Production Cloud Stack
 - **Email-First Verification Flow:** New sign-ups land on a **"Check your inbox"** screen; verification emails send from `BandTime <noreply@bandtime.app>` via Resend SMTP and redirect through `https://bandtime.app/confirmed`, which automatically deep-links back into the BandTime app directly at **Step 1: Profile Setup → Step 2: Create Band**.
 - **EU Data Residency:** Hosted on Supabase Cloud Frankfurt (`eu-central-1`) with strict RLS + Netlify (`bandtime.app`).
 
 ---
 
-## 17. Brand Identity & Website Design Brief (`bandtime.app`)
+## 18. Brand Identity & Website Design Brief (`bandtime.app`)
 
 Use this section as the creative & structural brief when generating or upgrading the **`bandtime.app`** marketing website (deployed from `apps/web/` on Netlify).
 
-### 17.1 Brand Positioning & Voice
+### 18.1 Brand Positioning & Voice
 - **Product Name:** BandTime
 - **Domain:** `https://bandtime.app`
 - **Primary Tagline:** *"Plan less. Play more."*
 - **Secondary Slogan:** *"In The Pocket"*
-- **One-Line Pitch:** Multi-band scheduling, structured rehearsal voting, live setlists, gig itineraries, and shared band files — built for working musicians who play in more than one band.
+- **Slogans are never translated:** *"Plan less. Play more."* and *"In The Pocket"* stay in English in every language, on the website and in the app.
+- **One-Line Pitch:** Multi-band scheduling, structured rehearsal voting, live setlists, gig itineraries, and shared band files – built for working musicians who play in more than one band.
 - **Tone of Voice:** Musician-first, backstage-authentic, energetic, concise, zero corporate jargon. Speaks like a sharp bandleader who respects everyone's time.
 
-### 17.2 Visual Identity & Design Tokens (Dark Studio Neon)
+### 18.2 Visual Identity & Design Tokens (Dark Studio Neon)
 - **Aesthetic:** Deep violet-black studio surfaces (never pure `#000000`) illuminated by ambient stage-neon radial glows (Magenta + Violet + Cyan) and crisp Bento cards.
 - **Core Color Palette:**
   - Canvas Background: `#161421` (`neutral950`)
@@ -326,39 +346,52 @@ Use this section as the creative & structural brief when generating or upgrading
   - Official BandTime vector mark (`favicon.svg` in `#E9609B` Magenta) paired with the Cyan `#46BBCA` custom logotype and Yellow `#E8E138` *"In The Pocket"* slogan.
   - Custom rounded-stroke monoline icon set (`#E8E138` Yellow): **File/Document**, **Event**, **Instrument (Guitar)**, **Member**, **Song**, **Reminder (Bell)**, and **Band Board (Megaphone)**.
 
-### 17.3 Target Personas & Value Pillars
+### 18.3 Target Personas & Value Pillars
 1. **The Multi-Band Musician:** Plays in 2–4 projects; needs one unified calendar that privately warns about double-bookings without leaking details of one band to another.
 2. **The Bandleader / Manager:** Tired of 60-message WhatsApp threads just to pick a Tuesday rehearsal; needs 1-tap availability polls, permanent vs. reserve sub rosters, and instant setlist sharing.
-3. **The Touring / Gigging Band:** Needs multi-day itineraries (departure, soundcheck, hotel, venue pin), van/bus driver & passenger manifests, print-ready PDFs, ATA Carnet gear lists, private passport/license packets, and a shared stage-plot/audio-stem file library.
+3. **The Touring / Gigging Band:** Needs multi-day itineraries (departure, soundcheck, hotel, venue pin), van/bus driver & passenger manifests, print-ready PDFs, PDF gear lists (serials, weights, values) for customs and insurance paperwork, private passport/license packets, and a shared stage-plot/audio-stem file library.
 
-### 17.4 Recommended Landing Page Structure (`bandtime.app/`)
-1. **Sticky Glass Header:** Official BandTime logo lockup, anchor links (`Features`, `Touring`, `How it works`, `Support`), and primary CTA (`Join Private Beta` / `Open App`).
-2. **Hero Section:** Stage-neon radial aura, *"Private Beta • iOS & Android"* pill, bold headline (*"Plan less. Play more."*), crisp subheadline, primary gradient CTA + secondary CTA, and an interactive/visual dark-mode mobile phone showcase (yellow Going card, unified calendar, setlist builder).
-3. **Problem → Solution Strip:** Visual contrast between *"Group chat chaos"* and *"In the pocket with BandTime"*.
-4. **Core Features Bento Grid (6–8 cards):**
-   - Unified Multi-Band Calendar & Private Conflict Detection
-   - Structured Rehearsal & Gig Polls
-   - Drag-and-Drop Setlist Builder & Live Stage Mode
-   - Gig Itineraries, Vehicles & Print-Ready Trip PDFs
-   - Band File Management (Docs, Photos, Audio, Video + Versioning)
-   - Permanent & Reserve Lineup Management + Touring Docs & ATA Carnet
-5. **How It Works (3 Steps):** Create or join a band → Vote & lock dates without conflicts → Show up with setlists, files & itinerary in your pocket.
-6. **Privacy & EU Hosting Trust Bar:** Private cross-band conflict protection, EU data residency (Frankfurt), zero data selling, instant account export/deletion.
-7. **Footer:** `hello@bandtime.app`, `support@bandtime.app`, `/privacy`, `/support`, © BandTime.
+### 18.4 Landing Page Structure (`bandtime.app/`, as live)
+The live page (`apps/web/index.html`, Serbian mirror `apps/web/sr/index.html`) has replaced the earlier Private Beta brief; it sells the 14-day trial and subscription from §19.1.
+1. **Sticky Glass Header:** official logo lockup, anchor links (`Features`, `Touring & Files`, `Multi-Band`, `Pricing`) + `/support`, EN/SR language switch, primary CTA `Get the App`.
+2. **Hero:** stage-neon aura, *"BandTime • In The Pocket • iOS & Android"* pill, headline *"Your entire band, in sync. From the rehearsal room to the border."*, CTAs `Start 14-Day Free Trial` + `Explore Features`, Home Dashboard phone shot.
+3. **Problem → Solution Strip:** *"Before BandTime"* (group chat chaos) vs. *"In The Pocket with BandTime"*.
+4. **Core Features Bento Grid (6 cards):** Multi-Band Calendar & Conflict Detection, Availability Polls, Setlists & Live Stage Mode, Permanent & Reserve Lineup, Band File Library & Event Attachments, Band Chat/Announcements/Polls – followed by a Setlist spotlight.
+5. **Touring:** itineraries/drivers/vehicles, gear inventory & PDF document export, encrypted touring vault, itinerary phone shot.
+6. **Multi-Band Advantage:** one subscription follows the musician across unlimited bands.
+7. **Pricing:** Annual/Monthly toggle (§19.1), six feature checkmarks, *"Gear Reality Check"*.
+8. **Trust Strip:** cross-band privacy, EU hosting (Frankfurt), data export/deletion.
+9. **Musician Testimonials:** auto-scrolling carousel.
+10. **Final CTA:** *"Plan less. Play more."*, App Store / Google Play badges (mailto until store listings exist, §19.4).
+11. **Footer:** `hello@bandtime.app`, `support@bandtime.app`, `/privacy`, `/terms`, `/support`, © BandTime.
 
-### 17.5 Mandatory Functional Web Routes (Do Not Break on Redesign)
-Any redesigned website deployed to `apps/web/` on Netlify **must preserve** these 4 functional routes:
+A *"How it works"* 3-step section from the original brief is not on the live page; add it only if requested.
+
+### 18.5 Mandatory Functional Web Routes (Do Not Break on Redesign)
+Any redesigned website deployed to `apps/web/` on Netlify **must preserve** these functional routes. Their URLs are language-neutral: never move or duplicate `/confirmed`, `/join` or `/open` under `/sr/` (they translate in place, §18.6).
 - **`/confirmed`** (`apps/web/confirmed/index.html`) — Supabase email verification deep-link bridge (preserves `#access_token` / `?code` and forwards to `bandtime://auth-callback` or validated `exp://` dev redirect, with desktop fallback).
 - **`/join` & `/join/*`** (`apps/web/join/index.html`) — Band invitation deep-link bridge (`bandtime://join/<token>`).
 - **`/privacy`** (`apps/web/privacy/index.html`) — App Store & Google Play privacy policy.
 - **`/support`** (`apps/web/support/index.html`) — Support & contact page (`support@bandtime.app`).
-- **`/terms`** (`apps/web/terms/index.html`) — Terms of Service (uniform subscriptions, 14-day trial, user content ownership, ATA Carnet verification disclaimer).
+- **`/terms`** (`apps/web/terms/index.html`) — Terms of Service (uniform subscriptions, 14-day trial, user content ownership, export verification disclaimer).
+- **`/open`** (`apps/web/open/index.html`) — internal Home Screen launcher for Expo Dev / TestFlight (`bandtime://`); not linked from public pages.
+- Serbian mirrors **`/sr/privacy`**, **`/sr/support`**, **`/sr/terms`** carry the same legal/support content and must be kept in sync with the English pages.
+
+### 18.6 Website Localization (English / Serbian)
+- **Languages:** English (default, `x-default`) and Serbian in Latin script (`<html lang="sr-Latn">`, `hreflang="sr"`).
+- **URL structure:** marketing pages are mirrored as static files: `/` ↔ `/sr/`, `/support` ↔ `/sr/support`, `/privacy` ↔ `/sr/privacy`, `/terms` ↔ `/sr/terms` (`apps/web/sr/`). Any copy change on an English page must be mirrored in its `sr/` copy in the same change.
+- **Functional routes** (`/confirmed`, `/join/*`, `/open`) keep one URL and translate in place via `/i18n.js`: elements carry `data-i18n` keys, the page calls `BT.localize({...})` with the Serbian dictionary, dynamic strings use `BT.t(en, sr)`.
+- **Language switch & memory:** EN/SR switch in every header; the choice is stored in `localStorage` (`bandtime_lang`). English mirrored pages redirect to the `/sr/` copy when the saved choice is SR, or on a first visit when the browser's primary language is `sr`, `hr`, `bs`, `sh` or `cnr`. `/sr/` pages never redirect, so shared Serbian links always open in Serbian. Switching keeps the current section anchor (`/#pricing` → `/sr/#pricing`).
+- **SEO:** per-language `<title>` and meta description, self `canonical`, `hreflang` `en` / `sr` / `x-default` on every mirrored page, `og:locale` + `og:locale:alternate`, `sitemap.xml` with `xhtml:link` alternates, `robots.txt` pointing to the sitemap.
+- **Serbian copy rules:** Latin script, informal *ti*, musician-first tone (§18.1); reuse app terminology from `apps/mobile/src/i18n/sr.ts` (*glasanje*, *obaveštenja*, *setlista*, *scenski režim*, *proba*, *svirka*, *tonska proba*, *oprema*); a rehearsal space is a *studio za probe* (never *sala za probe*); slogans stay in English (§18.1); prices are written `38,00 $` / `3,99 $`.
+- **Feature claims:** never promise ATA Carnet document export; the app exports print-ready PDF gear sheets (single item or gear group) with serial numbers, weights and values. Use *"Gear Inventory & PDF Document Export"* / *"Inventar opreme i izvoz dokumenata u PDF formatu"*.
+- **Typography (both languages):** never use the em dash "—"; use the en dash "–" with spaces between words and without spaces in ranges (`10–46`).
 
 ---
 
-## 18. v1.3 Monetization, Calendar Polish & TestFlight Readiness
+## 19. v1.3 Monetization, Calendar Polish & TestFlight Readiness
 
-### 18.1 Uniform Cross-Platform Subscriptions (iOS App Store & Google Play)
+### 19.1 Uniform Cross-Platform Subscriptions (iOS App Store & Google Play)
 - **Pricing Philosophy:** One flat price per user account — **no crippled read-only tiers**. A single subscription follows the musician across **unlimited band workspaces** with 100% of features unlocked for every member.
 - **Plans (Synced 1:1 with `bandtime.app`):**
   - **14-Day Free Trial:** Auto-provisioned for all new accounts via `public.ensure_user_subscription()`.
@@ -367,19 +400,19 @@ Any redesigned website deployed to `apps/web/` on Netlify **must preserve** thes
 - **Database Schema (`public.user_subscriptions`):**
   - Stores `user_id`, `status` (`trialing | active | grace_period | canceled | expired`), `plan_id` (`annual | monthly`), `store` (`apple_app_store | google_play | expo_sandbox`), `product_id`, `trial_started_at`, `trial_ends_at`, `current_period_end`, `will_renew`, and `original_transaction_id` with strict user-owned RLS.
 - **Mobile Screens:**
-  - **Paywall & Plan Picker (`app/subscription/index.tsx`):** Official `BandTimeLogoFull` lockup, live trial/pro status pill, Annual vs. Monthly selector cards, Stage Neon gradient CTA (`Continue with Apple` / `Continue with Google Play` / `Start 14-Day Free Trial`), 6 full-power feature checkmarks, *"Put it in perspective"* Gear Reality Check (2 sets of 10–46 strings/year, 3 pairs of drumsticks, 1 broken patch cable), mandatory **Restore Purchases** button, OS **Manage Subscription** link, auto-renewal legal disclosure, and clickable `Terms of Service` / `Privacy Policy` / `Support` links.
+  - **Paywall & Plan Picker (`app/subscription/index.tsx`):** Official `BandTimeLogoFull` lockup, live trial/pro status pill, Annual vs. Monthly selector cards, Stage Neon gradient CTA (`Continue with Apple` / `Continue with Google Play` / `Start 14-Day Free Trial`), 6 full-power feature checkmarks (incl. "Gear Inventory, Gear Groups & PDF Exports"), *"Put it in perspective"* Gear Reality Check (2 sets of 10–46 strings/year, 3 pairs of drumsticks, 1 broken patch cable), mandatory **Restore Purchases** button, OS **Manage Subscription** link, auto-renewal legal disclosure, and clickable `Terms of Service` / `Privacy Policy` / `Support` links.
   - **Manage Subscription (`app/subscription/manage.tsx`):** Active plan summary, store badge, band coverage count, Switch Plan, Manage in App Store / Google Play deep-link, Restore Purchases, and a dev-only Expo Go QA Sandbox switcher (`14d Trial`, `Annual Pro`, `Monthly Pro`, `Expired`).
   - **Entry Point:** **More → Subscription & Billing** displays a live status pill (`Trial • 14d left`, `Annual Pro`, `Monthly Pro`, `Expired`).
 
-### 18.2 Calendar Multi-Day Span Connectors & Swipe Navigation
+### 19.2 Calendar Multi-Day Span Connectors & Swipe Navigation
 - **Multi-Day Event Connector Bars (`src/lib/scheduling.ts`, `app/(tabs)/calendar.tsx`):** Events spanning 2+ calendar days (such as multi-day travel or tours) render as continuous `3.5px` band-colored horizontal bars underneath each 7-day calendar row (both Month Grid and Week Strip), with rounded start/end caps, flat week-boundary continuation edges, and up to 2 non-overlapping stacked lanes. Single-day events continue to display as dots inside the day cell.
 - **Horizontal Swipe Navigation (`app/(tabs)/calendar.tsx`):** Swiping left/right on the calendar card jumps smoothly to the next/previous week (when collapsed, advancing the selected day pill by `±7` days) or next/previous month (when expanded), without interfering with vertical scroll or day taps.
 
-### 18.3 iOS Fabric Modal & Touch Reliability
+### 19.3 iOS Fabric Modal & Touch Reliability
 - **In-Modal Confirmation Overlays:** Full-screen modals (`ActivityModal.tsx`, `FilePickerModal.tsx`) render confirmation dialogs and error banners directly inside the active `<Modal>` instead of invoking a second competing root `<Modal>` via `Alert.alert`, preventing dropped touches and simultaneous iOS dismissal freezes.
 - **Global Alert Host (`BandAlertHost.tsx`):** Uses a non-capturing `<View>` card inside `ModalBackdrop` so alert buttons respond crisply on the first tap across iOS Fabric and Android.
 
-### 18.4 TestFlight & Store Release Checklist
+### 19.4 TestFlight & Store Release Checklist
 - **App Config (`apps/mobile/app.json`):** `com.bandtime.app` (iOS & Android), `scheme: "bandtime"`, `usesAppleSignIn: true`, `newArchEnabled: true`.
 - **Before App Store Connect / TestFlight Upload:**
   1. Configure `eas.json` (`eas build:configure`) and add App Store icon (`1024x1024`) + adaptive icon assets.

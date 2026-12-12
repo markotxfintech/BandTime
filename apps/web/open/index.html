@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-i18n-inplace>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -17,6 +17,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/i18n.js"></script>
   </head>
   <body>
     <div class="stage-aura" aria-hidden="true"></div>
@@ -25,6 +26,10 @@
         <div class="action-card">
           <div class="card-accent-bar"></div>
           <div class="action-card-body">
+            <div class="lang-switch" role="group" aria-label="Language / Jezik" style="align-self: flex-end;">
+              <button type="button" lang="en" data-lang="en">EN</button>
+              <button type="button" lang="sr" data-lang="sr">SR</button>
+            </div>
             <img
               src="/apple-touch-icon.png"
               width="84"
@@ -34,20 +39,20 @@
             />
             <div>
               <h1 style="margin-bottom: 4px;">BandTime</h1>
-              <div class="brand-slogan" style="font-size: 11px;">In The Pocket</div>
+              <div class="brand-slogan" style="font-size: 11px;" data-i18n="slogan">In The Pocket</div>
             </div>
 
-            <p id="status-msg" style="font-size: 14px;">
-              Tap below to jump straight into BandTime — or add this page to your Home Screen for a
+            <p id="status-msg" style="font-size: 14px;" data-i18n="statusMsg">
+              Tap below to jump straight into BandTime – or add this page to your Home Screen for a
               1-tap BandTime app icon.
             </p>
 
-            <a id="launch-btn" href="exp://192.168.31.25:8082" class="btn btn-gradient btn-lg btn-full">
+            <a id="launch-btn" href="exp://192.168.31.25:8082" class="btn btn-gradient btn-lg btn-full" data-i18n="launchBtn">
               Open BandTime Now
             </a>
 
             <div class="info-box" style="display: flex; flex-direction: column; gap: 8px;">
-              <label for="target-url" style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);">
+              <label for="target-url" style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);" data-i18n="targetLabel">
                 Launcher target (Expo Dev or Standalone App):
               </label>
               <input
@@ -64,7 +69,7 @@
                   TestFlight (bandtime://)
                 </button>
               </div>
-              <span style="font-size: 11.5px; color: var(--text-muted);">
+              <span style="font-size: 11.5px; color: var(--text-muted);" data-i18n="tip">
                 iPhone tip: open this link in Safari → tap <strong>Share</strong> →
                 <strong>Add to Home Screen</strong>.
               </span>
@@ -76,6 +81,14 @@
 
     <script>
       (function () {
+        BT.localize({
+          statusMsg:
+            'Dodirni dugme ispod da odmah uđeš u BandTime – ili dodaj ovu stranicu na početni ekran i dobij BandTime ikonicu za otvaranje jednim dodirom.',
+          launchBtn: 'Otvori BandTime',
+          targetLabel: 'Adresa za pokretanje (Expo Dev ili samostalna aplikacija):',
+          tip: 'Savet za iPhone: otvori ovaj link u Safariju → dodirni <strong>Deli</strong> → <strong>Dodaj na početni ekran</strong>.',
+        });
+
         var STORAGE_KEY = 'bandtime_launcher_url';
         var DEFAULT_EXPO = 'exp://192.168.31.25:8082';
         var NATIVE_URL = 'bandtime://';
@@ -114,7 +127,7 @@
           window.navigator.standalone === true ||
           window.matchMedia('(display-mode: standalone)').matches;
         if (isStandalone) {
-          document.getElementById('status-msg').textContent = 'Opening BandTime…';
+          document.getElementById('status-msg').textContent = BT.t('Opening BandTime…', 'Otvaramo BandTime…');
           setTimeout(function () {
             window.location.href = input.value;
           }, 120);

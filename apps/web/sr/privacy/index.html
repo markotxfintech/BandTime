@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="sr-Latn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Politika privatnosti – BandTime | In The Pocket</title>
+    <meta
+      name="description"
+      content="Politika privatnosti BandTime-a: privatnost između bendova, šifrovani lični putni dokumenti, hosting u EU oblaku (Frankfurt) i brisanje naloga."
+    />
+    <meta name="theme-color" content="#161421" />
+    <meta property="og:locale" content="sr_RS" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <link rel="canonical" href="https://bandtime.app/sr/privacy" />
+    <link rel="alternate" hreflang="en" href="https://bandtime.app/privacy" />
+    <link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/privacy" />
+    <link rel="alternate" hreflang="x-default" href="https://bandtime.app/privacy" />
+    <script src="/i18n.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="stage-aura" aria-hidden="true"></div>
+    <div class="page-shell">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a href="/sr/" class="brand-lockup" aria-label="BandTime – In The Pocket">
+            <img src="/assets/brand-logo-full.svg" width="156" height="48" alt="BandTime – In The Pocket" style="display: block; height: 48px; width: auto;" />
+          </a>
+          <nav class="nav-links">
+            <a href="/sr/#features">Funkcije</a>
+            <a href="/sr/#pricing">Cena</a>
+            <a href="/sr/support">Podrška</a>
+            <a href="/sr/terms">Uslovi</a>
+          </nav>
+          <div class="lang-switch" role="group" aria-label="Jezik">
+            <a href="/privacy" hreflang="en" lang="en" data-lang="en">EN</a>
+            <a href="/sr/privacy" hreflang="sr" lang="sr" class="active" aria-current="true" data-lang="sr">SR</a>
+          </div>
+        </div>
+      </header>
+
+      <main class="prose-main">
+        <div class="container">
+          <article class="prose-card">
+            <span class="section-eyebrow">PRAVNE INFORMACIJE I ZAŠTITA PODATAKA</span>
+            <h1>Politika privatnosti</h1>
+            <p class="prose-meta">Važi od: decembar 2026. • Odnosi se na BandTime za iOS, Android i bandtime.app</p>
+
+            <p>
+              BandTime („mi“, „naš“ ili „nas“) je napravljen za aktivne muzičare koji sarađuju u
+              jednom ili više bendova. Prikupljamo samo podatke potrebne za rad prostora tvojih
+              bendova, zaštitu privatnosti između bendova i logistiku turneja. Nikad ne prodajemo
+              tvoje lične podatke niti prikazujemo oglase trećih strana.
+            </p>
+
+            <h2>1. Podaci koje prikupljamo</h2>
+            <ul>
+              <li>
+                <strong>Podaci o nalogu i profilu:</strong> ime za prikaz, email adresa, vremenska
+                zona, profilna fotografija (ako je dodaš) i glavni/dodatni instrumenti.
+              </li>
+              <li>
+                <strong>Podaci iz prostora benda:</strong> događaji, glasanja o terminima, potvrde
+                dolaska, setliste, pesme, poruke u četu, obaveštenja, inventar opreme (serijski
+                brojevi, težina, vrednost), planovi puta za turneje i zajednički fajlovi benda
+                (dokumenti, fotografije, audio, video).
+              </li>
+              <li>
+                <strong>Lični putni dokumenti (šifrovani trezor):</strong> opcioni podaci i
+                fotografije pasoša, lične karte (prednja/zadnja strana) i muzičke licence koje sam
+                odlučiš da sačuvaš za međunarodne turneje, prijavu u hotel i prelazak granice.
+              </li>
+              <li>
+                <strong>Tokeni uređaja i obaveštenja:</strong> tokeni za push obaveštenja (Expo /
+                APNs / FCM) koji se koriste isključivo za podsetnike za probe, obaveštenja o
+                glasanjima i obaveštenja benda.
+              </li>
+            </ul>
+
+            <h2>2. Privatnost između bendova i bezbednost putnih dokumenata</h2>
+            <ul>
+              <li>
+                <strong>Stroga odvojenost bendova:</strong> admini i članovi benda A nikad ne mogu
+                da vide ime, lokacije, članove ni detalje benda B, kao ni tvoj lični kalendar.
+                Upozorenja na preklapanja između bendova računaju se privatno i prikazuju samo tebi.
+              </li>
+              <li>
+                <strong>Pristup ličnim putnim dokumentima i evidencija pristupa:</strong> podaci iz
+                tvog pasoša, lične karte i muzičke licence čuvaju se šifrovano i vidljivi su
+                isključivo tebi i aktivnim vlasnicima/adminima bendova čiji si član. Svaki put kad
+                vlasnik ili admin izveze ili podeli paket putnih dokumenata, BandTime upisuje
+                nepromenljiv zapis u <code>document_share_logs</code> (ko je izvezao, kada i za koji
+                bend).
+              </li>
+            </ul>
+
+            <h2>3. Hosting u EU oblaku i podobrađivači</h2>
+            <p>
+              BandTime čuva podatke u oblaku na teritoriji Evropske unije i koristi minimalan broj
+              podobrađivača:
+            </p>
+            <ul>
+              <li>
+                <strong>Supabase Cloud EU (Frankfurt – <code>eu-central-1</code>):</strong>
+                baza podataka, prijava korisnika, kontrola pristupa na nivou redova (Row-Level
+                Security, RLS) i privatno šifrovano skladište fajlova.
+              </li>
+              <li>
+                <strong>Resend (<code>noreply@bandtime.app</code>):</strong> transakcioni mejlovi,
+                kao što su potvrda naloga, resetovanje lozinke i linkovi za pozivnice u bend.
+              </li>
+              <li>
+                <strong>Apple App Store i Google Play:</strong> naplata pretplate i upravljanje
+                pravom pristupa. BandTime nikad ne prima niti čuva brojeve tvojih platnih kartica ni
+                podatke o bankovnom računu.
+              </li>
+            </ul>
+
+            <h2>4. Čuvanje podataka i brisanje naloga</h2>
+            <p>
+              Kontrola nad podacima je uvek kod tebe. Lične putne dokumente, otpremljene fajlove ili
+              ceo BandTime nalog možeš trajno da obrišeš direktno u mobilnoj aplikaciji, u delu
+              <strong>Više → Podešavanja naloga → Obriši nalog</strong>. Potpun izvoz podataka ili
+              brisanje naloga možeš u svakom trenutku da zatražiš i mejlom na
+              <a href="mailto:support@bandtime.app">support@bandtime.app</a>.
+            </p>
+
+            <h2>5. Kontakt</h2>
+            <p>
+              Za pitanja o privatnosti, zahteve po GDPR-u ili prijave bezbednosnih problema, piši
+              našem timu na
+              <a href="mailto:support@bandtime.app">support@bandtime.app</a>.
+            </p>
+          </article>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container footer-inner">
+          <span>© 2026 BandTime – In The Pocket. Sva prava zadržana.</span>
+          <div class="footer-links">
+            <a href="/sr/">Početna</a>
+            <a href="/sr/privacy">Politika privatnosti</a>
+            <a href="/sr/terms">Uslovi korišćenja</a>
+            <a href="/sr/support">Podrška</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

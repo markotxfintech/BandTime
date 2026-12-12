@@ -1,21 +1,33 @@
 <!doctype html>
+<!--
+  NOTE FOR ANTIGRAVITY / AI AGENTS: this page has a Serbian mirror at /sr/index.html.
+  Any copy change here must also be made there (and vice versa). Rules: PRD §18.6.
+  Slogans "In The Pocket" / "Plan less. Play more." are never translated; use the en dash (U+2013), never the em dash (U+2014).
+-->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>BandTime — In The Pocket | Multi-Band Scheduling, Setlists &amp; Touring</title>
+    <title>BandTime – In The Pocket | Multi-Band Scheduling, Setlists &amp; Touring</title>
     <meta
       name="description"
-      content="Multi-band scheduling, structured availability voting, live setlists, touring itineraries, and shared band files — built for working musicians who play in more than one project."
+      content="Multi-band scheduling, structured availability voting, live setlists, touring itineraries, and shared band files – built for working musicians who play in more than one project."
     />
     <meta name="theme-color" content="#161421" />
-    <meta property="og:title" content="BandTime — In The Pocket" />
+    <meta property="og:title" content="BandTime – In The Pocket" />
     <meta
       property="og:description"
       content="Your entire band, in sync. From the rehearsal room to the border. Multi-band calendars, polls, live setlists, touring itineraries, and shared files."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://bandtime.app" />
+    <meta property="og:url" content="https://bandtime.app/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="sr_RS" />
+    <link rel="canonical" href="https://bandtime.app/" />
+    <link rel="alternate" hreflang="en" href="https://bandtime.app/" />
+    <link rel="alternate" hreflang="sr" href="https://bandtime.app/sr/" />
+    <link rel="alternate" hreflang="x-default" href="https://bandtime.app/" />
+    <script src="/i18n.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -32,8 +44,8 @@
       <!-- SECTION 01: STICKY GLASS NAVIGATION HEADER -->
       <header class="site-header">
         <div class="container header-inner">
-          <a href="/" class="brand-lockup" aria-label="BandTime — In The Pocket">
-            <img src="/assets/brand-logo-full.svg" width="156" height="48" alt="BandTime — In The Pocket" style="display: block; height: 48px; width: auto;" />
+          <a href="/" class="brand-lockup" aria-label="BandTime – In The Pocket">
+            <img src="/assets/brand-logo-full.svg" width="156" height="48" alt="BandTime – In The Pocket" style="display: block; height: 48px; width: auto;" />
           </a>
 
           <nav class="nav-links" aria-label="Primary navigation">
@@ -44,7 +56,13 @@
             <a href="/support">Support</a>
           </nav>
 
-          <a href="#download" class="btn btn-gradient btn-sm">Get the App</a>
+          <div class="header-actions">
+            <div class="lang-switch" role="group" aria-label="Language">
+              <a href="/" hreflang="en" lang="en" class="active" aria-current="true" data-lang="en">EN</a>
+              <a href="/sr/" hreflang="sr" lang="sr" data-lang="sr">SR</a>
+            </div>
+            <a href="#download" class="btn btn-gradient btn-sm">Get the App</a>
+          </div>
         </div>
       </header>
 
@@ -72,7 +90,7 @@
               </div>
 
               <p class="hero-micro">
-                Available on iOS &amp; Android. One flat price—100% of features for every member.
+                Available on iOS &amp; Android. One flat price – 100% of features for every member.
               </p>
             </div>
 
@@ -140,7 +158,7 @@
                   </li>
                   <li>
                     <span class="contrast-mark" style="background: var(--status-success-bg); color: var(--status-success);">✓</span>
-                    <span>One-click ATA Carnet gear exports and encrypted member travel document packets.</span>
+                    <span>Gear lists exported to PDF in one tap, plus encrypted travel document packets for every member.</span>
                   </li>
                 </ul>
               </div>
@@ -174,7 +192,7 @@
                 <h3>Unified Multi-Band Calendar &amp; Conflict Detection</h3>
                 <p>
                   Switch between bands in a tap or view your master schedule across all projects.
-                  BandTime flags overlapping gigs and rehearsals automatically—while keeping your
+                  BandTime flags overlapping gigs and rehearsals automatically – while keeping your
                   other bands' names and details completely private.
                 </p>
               </article>
@@ -282,7 +300,7 @@
               </div>
               <div class="spotlight-copy">
                 <span class="section-eyebrow">SETLISTS &amp; LIVE STAGE MODE</span>
-                <h3>From rehearsal notes to gig night—one setlist.</h3>
+                <h3>From rehearsal notes to gig night – one setlist.</h3>
                 <p>
                   Drag songs into order, group medleys that play without a pause, add intermission
                   breaks, and keep keys, durations, and reference links on every track. Export a PDF
@@ -291,7 +309,7 @@
                 <ul class="check-list">
                   <li><span class="check-icon">✓</span><span>Medley grouping &amp; total set duration</span></li>
                   <li><span class="check-icon">✓</span><span>Keys, BPM &amp; Spotify / YouTube / Tidal links</span></li>
-                  <li><span class="check-icon">✓</span><span>Save once—the whole band gets notified</span></li>
+                  <li><span class="check-icon">✓</span><span>Save once – the whole band gets notified</span></li>
                 </ul>
               </div>
             </div>
@@ -341,10 +359,11 @@
                     </svg>
                   </div>
                   <div>
-                    <h3>Gear Inventory &amp; ATA Carnet Exports</h3>
+                    <h3>Gear Inventory &amp; PDF Document Export</h3>
                     <p>
                       Track personal and band-owned gear with serial numbers, weights, and values.
-                      Group gear into touring rigs and export ready-to-use ATA Carnet documentation.
+                      Bundle it into touring rigs and export a print-ready PDF for a single item or
+                      the whole rig – everything on one sheet for load-in, insurance, or the border.
                     </p>
                   </div>
                 </div>
@@ -396,7 +415,7 @@
                 <span class="section-eyebrow">ONE ACCOUNT. UNLIMITED BANDS.</span>
                 <h2>Play in three bands? You still pay once.</h2>
                 <p>
-                  Most band apps charge per band—punishing freelance musicians, session players, and
+                  Most band apps charge per band – punishing freelance musicians, session players, and
                   hired guns who juggle multiple projects. With BandTime, your subscription follows
                   <strong style="color: var(--text-primary);">you</strong>. Join as many bands as you
                   want, manage your personal gear across projects, and see your entire musical life on
@@ -404,7 +423,7 @@
                 </p>
                 <div class="mb-conflict-note">
                   <span class="mb-dot"></span>
-                  Overlaps are flagged privately—only you see them. Your other bands never see each other.
+                  Overlaps are flagged privately – only you see them. Your other bands never see each other.
                 </div>
               </div>
               <div class="multiband-visual">
@@ -430,7 +449,7 @@
               <p>
                 In a real band, roles shift. Today you're booking the gig; tomorrow someone else is
                 updating the setlist or managing gear. That's why BandTime has no crippled
-                "read-only" tiers—every member gets 100% of the features.
+                "read-only" tiers – every member gets 100% of the features.
               </p>
             </div>
 
@@ -472,7 +491,7 @@
                     <span id="price-period" class="price-period">/ user / year</span>
                   </div>
                   <div id="price-sub" class="price-sub" style="margin-top: 6px;">
-                    Just $3.16 / month — billed annually (or $3.99 / month)
+                    Just $3.16 / month – billed annually (or $3.99 / month)
                   </div>
                 </div>
 
@@ -480,7 +499,7 @@
                   <li><span class="check-icon">✓</span><span>Unlimited band workspaces under one account</span></li>
                   <li><span class="check-icon">✓</span><span>Full access to Calendar, Polls, Setlists &amp; Live Stage Mode</span></li>
                   <li><span class="check-icon">✓</span><span>Multi-day Touring Itineraries &amp; Print PDF Exports</span></li>
-                  <li><span class="check-icon">✓</span><span>Gear Inventory, Gear Groups &amp; ATA Carnet Exports</span></li>
+                  <li><span class="check-icon">✓</span><span>Gear Inventory, Gear Groups &amp; PDF Exports</span></li>
                   <li><span class="check-icon">✓</span><span>Band File Library (Docs, Audio, Video, Photos) &amp; Event Attachments</span></li>
                   <li><span class="check-icon">✓</span><span>Encrypted Personal Touring Document Vault</span></li>
                 </ul>
@@ -641,7 +660,7 @@
                   <div>
                     <div class="testimonial-quote-mark" aria-hidden="true">“</div>
                     <p class="testimonial-quote">
-                      Finally there’s an app where everything lives in one place—no more digging
+                      Finally there’s an app where everything lives in one place – no more digging
                       through group chats for key info, schedules, riders, and everything else!
                     </p>
                   </div>
@@ -667,7 +686,7 @@
                     <div class="testimonial-quote-mark" aria-hidden="true">“</div>
                     <p class="testimonial-quote">
                       As a musician constantly on the road, I finally know where I’m playing, when
-                      I’m traveling, and where I need to show up! Awesome app—I’m thrilled with it!
+                      I’m traveling, and where I need to show up! Awesome app – I’m thrilled with it!
                     </p>
                   </div>
                   <div class="testimonial-author">
@@ -718,7 +737,7 @@
                     <div class="testimonial-quote-mark" aria-hidden="true">“</div>
                     <p class="testimonial-quote">
                       This app helps me so much with organizing a large band. It’s incredible how
-                      much easier it made scheduling rehearsals and running the group—I didn’t even
+                      much easier it made scheduling rehearsals and running the group – I didn’t even
                       realize how much time and energy that used to take! Now it’s way easier to
                       stay focused purely on the music, with no wasted time or friction between
                       bandmates.
@@ -767,7 +786,7 @@
           <div class="container">
             <div class="final-cta-card final-cta-split">
               <div class="final-cta-copy">
-              <span class="eyebrow-pill">BANDTIME — IN THE POCKET</span>
+              <span class="eyebrow-pill">BANDTIME – IN THE POCKET</span>
               <h2>Plan less. Play more.</h2>
               <p>
                 Get your band in sync before the next soundcheck. Available on iOS and Android.
@@ -800,7 +819,7 @@
                   width="733"
                   height="1024"
                   loading="lazy"
-                  alt="BandTime app launch screen: bandtime — In The Pocket — Plan less. Play more."
+                  alt="BandTime app launch screen: bandtime – In The Pocket – Plan less. Play more."
                 />
               </div>
             </div>
@@ -812,8 +831,8 @@
       <footer class="site-footer">
         <div class="container footer-inner">
           <div style="display: flex; flex-direction: column; gap: 8px;">
-            <a href="/" class="brand-lockup" aria-label="BandTime — In The Pocket">
-              <img src="/assets/brand-logo-full.svg" width="130" height="40" alt="BandTime — In The Pocket" style="display: block; height: 40px; width: auto;" />
+            <a href="/" class="brand-lockup" aria-label="BandTime – In The Pocket">
+              <img src="/assets/brand-logo-full.svg" width="130" height="40" alt="BandTime – In The Pocket" style="display: block; height: 40px; width: auto;" />
             </a>
             <span>© 2026 BandTime. All rights reserved.</span>
           </div>
@@ -854,7 +873,7 @@
             btnMonthly.setAttribute('aria-selected', 'false');
             amount.textContent = '$38.00';
             period.textContent = '/ user / year';
-            sub.textContent = 'Just $3.16 / month — billed annually (or $3.99 / month)';
+            sub.textContent = 'Just $3.16 / month – billed annually (or $3.99 / month)';
             badge.textContent = 'Most Popular';
             badge.style.display = 'inline-block';
           } else {
@@ -864,7 +883,7 @@
             btnAnnual.setAttribute('aria-selected', 'false');
             amount.textContent = '$3.99';
             period.textContent = '/ user / month';
-            sub.textContent = 'Billed monthly — switch to annual anytime to save 20%';
+            sub.textContent = 'Billed monthly – switch to annual anytime to save 20%';
             badge.textContent = 'Flexible';
             badge.style.display = 'inline-block';
           }

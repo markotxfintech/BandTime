@@ -89,9 +89,9 @@ export default function AppIntroScreen() {
           if (s.id === 'equipment') {
             return {
               ...s,
-              eyebrow: '04 • OPREMA I KARNET',
+              eyebrow: '04 • OPREMA I PDF',
               headline: 'Oprema i instrumenti',
-              body: 'Prati ličnu i opremu benda sa serijskim brojevima, težinama i vrednostima. Poveži spisak opreme sa svirkom i izvezi ATA karnet.',
+              body: 'Vodi evidenciju lične opreme i opreme benda sa serijskim brojevima, težinom i vrednošću. Poveži spisak opreme sa svirkom i izvezi PDF spreman za štampu, za jednu stavku ili ceo set.',
               actionLabel: 'Otvori opremu',
             };
           }

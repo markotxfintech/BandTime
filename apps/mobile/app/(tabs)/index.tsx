@@ -195,7 +195,7 @@ export default function HomeScreen() {
           <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: -8 }}>
             {tr(
               'Plan less. Play more. — unified schedule, votes and alerts.',
-              'Planiraj manje. Sviraj više. — objedinjeni raspored, glasanja i obaveštenja.'
+              'Plan less. Play more. – objedinjeni raspored, glasanja i obaveštenja.'
             )}
           </Text>
 

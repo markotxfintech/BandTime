@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-i18n-inplace>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Email Confirmed — BandTime</title>
+    <title>Email Confirmed – BandTime</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,22 +12,27 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/i18n.js"></script>
   </head>
   <body>
     <div class="stage-aura" aria-hidden="true"></div>
     <div class="page-shell">
       <header class="site-header">
         <div class="container header-inner">
-          <a href="/" class="brand-link" aria-label="BandTime Home">
+          <a href="/" class="brand-link" aria-label="BandTime Home" data-i18n-label="homeLabel">
             <img src="/favicon.svg" width="28" height="30" alt="" />
             <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 18px; color: var(--brand-secondary);">
               BandTime
             </span>
           </a>
           <nav class="nav-links">
-            <a href="/support">Support</a>
-            <a href="/privacy">Privacy</a>
+            <a href="/support" data-i18n="navSupport">Support</a>
+            <a href="/privacy" data-i18n="navPrivacy">Privacy</a>
           </nav>
+          <div class="lang-switch" role="group" aria-label="Language / Jezik">
+            <button type="button" lang="en" data-lang="en">EN</button>
+            <button type="button" lang="sr" data-lang="sr">SR</button>
+          </div>
         </div>
       </header>
 
@@ -36,19 +41,19 @@
           <div class="card-accent-bar"></div>
           <div class="action-card-body">
             <div id="status-icon" class="status-circle success" aria-hidden="true">✓</div>
-            <h1 id="status-title">Email confirmed!</h1>
-            <p id="status-body">
+            <h1 id="status-title" data-i18n="title">Email confirmed!</h1>
+            <p id="status-body" data-i18n="body">
               Your BandTime account is verified. Opening the app so you can finish setting up your
               name and first band…
             </p>
 
-            <a id="open-app-btn" href="bandtime://auth-callback" class="btn btn-gradient btn-full">
+            <a id="open-app-btn" href="bandtime://auth-callback" class="btn btn-gradient btn-full" data-i18n="openBtn">
               Open BandTime
             </a>
 
-            <div id="helper-box" class="info-box">
+            <div id="helper-box" class="info-box" data-i18n="helper">
               <strong>Opened this on your computer?</strong><br />
-              Your account is already verified — just return to the BandTime app on your phone and
+              Your account is already verified – just return to the BandTime app on your phone and
               tap <strong>Sign in</strong>.
             </div>
           </div>
@@ -57,11 +62,11 @@
 
       <footer class="site-footer">
         <div class="container footer-inner">
-          <span>© 2026 BandTime. Plan less. Play more.</span>
+          <span data-i18n="footerCopy">© 2026 BandTime. Plan less. Play more.</span>
           <div class="footer-links">
             <a href="/">bandtime.app</a>
-            <a href="/support">Support</a>
-            <a href="/privacy">Privacy</a>
+            <a href="/support" data-i18n="navSupport">Support</a>
+            <a href="/privacy" data-i18n="navPrivacy">Privacy</a>
           </div>
         </div>
       </footer>
@@ -69,6 +74,18 @@
 
     <script>
       (function () {
+        BT.localize({
+          _title: 'Email potvrđen – BandTime',
+          homeLabel: 'BandTime početna',
+          navSupport: 'Podrška',
+          navPrivacy: 'Privatnost',
+          title: 'Email je potvrđen!',
+          body: 'Tvoj BandTime nalog je potvrđen. Otvaramo aplikaciju da podesiš ime i svoj prvi bend…',
+          openBtn: 'Otvori BandTime',
+          helper:
+            '<strong>Otvorio si ovo na računaru?</strong><br />Nalog je već potvrđen – samo se vrati u BandTime aplikaciju na telefonu i dodirni <strong>Prijavi se</strong>.',
+        });
+
         var searchParams = new URLSearchParams(window.location.search);
         var hashRaw = window.location.hash ? window.location.hash.slice(1) : '';
         var hashParams = new URLSearchParams(hashRaw);
@@ -87,10 +104,13 @@
         if (errorMsg) {
           statusIcon.className = 'status-circle danger';
           statusIcon.textContent = '!';
-          statusTitle.textContent = 'Verification link expired';
-          statusBody.textContent =
-            errorMsg + ' Please return to BandTime and request a fresh confirmation email.';
-          openBtn.textContent = 'Back to BandTime';
+          statusTitle.textContent = BT.t('Verification link expired', 'Link za potvrdu je istekao');
+          // Supabase sends its error text in English, so the Serbian page uses its own sentence.
+          statusBody.textContent = BT.t(
+            errorMsg + ' Please return to BandTime and request a fresh confirmation email.',
+            'Link je nevažeći ili je istekao. Vrati se u BandTime i zatraži novi mejl za potvrdu.'
+          );
+          openBtn.textContent = BT.t('Back to BandTime', 'Nazad u BandTime');
           openBtn.href = 'bandtime://';
           return;
         }
