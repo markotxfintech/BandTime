@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { Archive, ArchiveRestore, Trash2 } from 'lucide-react-native';
-import { primitives, radii } from '@/theme/tokens';
+import { primitives } from '@/theme/tokens';
 
 const ACTION_WIDTH = 90;
 

@@ -62,6 +62,7 @@ export function FloatingTabBar({
     enabled: Boolean(userId),
     staleTime: 5_000,
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 
   const { data: conversations = [] } = useQuery({
@@ -73,6 +74,7 @@ export function FloatingTabBar({
     enabled: Boolean(userId && activeBandId),
     staleTime: 5_000,
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 
   const unreadNotifsByTab = useMemo(() => {

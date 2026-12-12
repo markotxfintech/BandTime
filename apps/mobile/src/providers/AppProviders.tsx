@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { Session, User } from '@supabase/supabase-js';
@@ -254,17 +254,33 @@ function AuthAndBandProvider({ children }: { children: React.ReactNode }) {
     staleTime: 30_000,
   });
 
+  const lastReminderSigRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      lastReminderSigRef.current = null;
+      return;
+    }
+    const validConflicts = userConflictsForReminders
+      .filter((c): c is typeof c & { overlap_start_at: string } => Boolean(c.overlap_start_at))
+      .map((c) => ({
+        conflictId: c.id,
+        overlapStartAt: c.overlap_start_at,
+        severity: c.severity,
+      }));
+
+    // Only reschedule on-device reminders when the underlying polls or conflicts actually change
+    const signature = JSON.stringify({
+      u: userId,
+      p: unansweredOpenPolls.map((p) => p.pollId).sort(),
+      c: validConflicts.map((c) => `${c.conflictId}:${c.overlapStartAt}`).sort(),
+    });
+    if (lastReminderSigRef.current === signature) return;
+    lastReminderSigRef.current = signature;
+
     void syncLocalRemindersAsync({
       unansweredPolls: unansweredOpenPolls,
-      conflicts: userConflictsForReminders
-        .filter((c): c is typeof c & { overlap_start_at: string } => Boolean(c.overlap_start_at))
-        .map((c) => ({
-          conflictId: c.id,
-          overlapStartAt: c.overlap_start_at,
-          severity: c.severity,
-        })),
+      conflicts: validConflicts,
     }).catch((err) => {
       console.warn('[Push] reminder sync skipped:', err);
     });

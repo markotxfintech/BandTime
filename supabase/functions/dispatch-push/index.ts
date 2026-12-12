@@ -144,41 +144,41 @@ Deno.serve(async (req: Request) => {
       data?: Array<{ status: 'ok' | 'error'; id?: string; message?: string; details?: { error?: string } }>;
     };
     const tickets = json.data ?? [];
+    const nowIso = new Date().toISOString();
+    const retryAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
-    for (let i = 0; i < messages.length; i++) {
-      const entry = messages[i];
-      const ticket = tickets[i];
-      if (!entry) continue;
-
-      if (ticket?.status === 'ok') {
-        await admin
-          .from('notification_deliveries')
-          .update({
-            status: 'sent',
-            expo_ticket_id: ticket.id ?? null,
-            sent_at: new Date().toISOString(),
-            error_message: null,
-          })
-          .eq('id', entry.deliveryId);
-        dispatched++;
-      } else {
-        if (ticket?.details?.error === 'DeviceNotRegistered') {
+    await Promise.all(
+      messages.map(async (entry, i) => {
+        const ticket = tickets[i];
+        if (ticket?.status === 'ok') {
+          dispatched++;
           await admin
-            .from('device_tokens')
-            .update({ is_active: false })
-            .eq('expo_push_token', entry.token);
+            .from('notification_deliveries')
+            .update({
+              status: 'sent',
+              expo_ticket_id: ticket.id ?? null,
+              sent_at: nowIso,
+              error_message: null,
+            })
+            .eq('id', entry.deliveryId);
+        } else {
+          if (ticket?.details?.error === 'DeviceNotRegistered') {
+            await admin
+              .from('device_tokens')
+              .update({ is_active: false })
+              .eq('expo_push_token', entry.token);
+          }
+          await admin
+            .from('notification_deliveries')
+            .update({
+              status: 'failed',
+              error_message: ticket?.message ?? 'Expo push delivery failed',
+              next_retry_at: retryAt,
+            })
+            .eq('id', entry.deliveryId);
         }
-        const retryAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-        await admin
-          .from('notification_deliveries')
-          .update({
-            status: 'failed',
-            error_message: ticket?.message ?? 'Expo push delivery failed',
-            next_retry_at: retryAt,
-          })
-          .eq('id', entry.deliveryId);
-      }
-    }
+      })
+    );
   } catch (err) {
     const retryAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
     for (const row of rows) {

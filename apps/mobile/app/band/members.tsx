@@ -237,24 +237,6 @@ export default function BandMembersScreen() {
     }
   };
 
-  const handleToggleArchiveMember = async (m: BandDirectoryMember) => {
-    if (!bandId) return;
-    const nextStatus = m.status === 'inactive' ? 'active' : 'inactive';
-    try {
-      await updateBandMemberAdminRpc({
-        bandId,
-        targetUserId: m.user_id,
-        status: nextStatus,
-      });
-      await invalidateMembers();
-    } catch (err) {
-      Alert.alert(
-        nextStatus === 'inactive' ? 'Could not archive member' : 'Could not restore member',
-        err instanceof Error ? err.message : 'Denied'
-      );
-    }
-  };
-
   const handleGenerateInviteLink = async () => {
     if (!bandId) return;
     setCreatingInvite(true);

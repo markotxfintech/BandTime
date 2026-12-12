@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Check, Plus, X } from 'lucide-react-native';
+import { Check, Plus } from 'lucide-react-native';
 import {
   BandEventIcon,
   BandFileIcon,

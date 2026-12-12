@@ -111,7 +111,6 @@ export async function toggleMessagePin(messageId: string, pinned: boolean): Prom
     p_pinned: pinned,
   });
   if (error) throw error;
-  triggerPushDispatch();
   return data as ChatMessage;
 }
 
@@ -120,7 +119,6 @@ export async function softDeleteMessage(messageId: string): Promise<ChatMessage>
     p_message_id: messageId,
   });
   if (error) throw error;
-  triggerPushDispatch();
   return data as ChatMessage;
 }
 
@@ -134,7 +132,6 @@ export async function updateMessageBody(messageId: string, body: string): Promis
     .select('*')
     .single();
   if (error) throw error;
-  triggerPushDispatch();
   return data as ChatMessage;
 }
 
