@@ -158,6 +158,16 @@ export function MessageThreadView({
   useEffect(() => {
     if (!isFocused || !conversationId || !userId) return;
     const latest = messages[messages.length - 1];
+    // Immediately clear unread dot optimistically so FloatingTabBar updates with zero delay
+    queryClient.setQueryData<Array<{ conversation_id: string; unread_count: number }>>(
+      queryKeys.bandConversations(userId, bandId),
+      (prev) =>
+        prev
+          ? prev.map((c) =>
+              c.conversation_id === conversationId ? { ...c, unread_count: 0 } : c
+            )
+          : prev
+    );
     markConversationRead(conversationId, latest?.id ?? null)
       .then(() => {
         queryClient.invalidateQueries({
