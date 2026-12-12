@@ -49,6 +49,9 @@ export const queryKeys = {
   personalEquipment: (userId: string) => ['user', userId, 'personal-equipment'] as const,
   equipmentGroups: (userId: string) => ['user', userId, 'equipment-groups'] as const,
   bandSongs: (userId: string, bandId: string) => ['user', userId, 'band', bandId, 'songs'] as const,
+  bandSharedSongs: (userId: string, bandId: string) =>
+    ['user', userId, 'band', bandId, 'songs', 'shared'] as const,
+  personalSongs: (userId: string) => ['user', userId, 'personal-songs'] as const,
   bandSetlists: (userId: string, bandId: string) =>
     ['user', userId, 'band', bandId, 'setlists'] as const,
   setlistDetail: (userId: string, bandId: string, setlistId: string) =>

@@ -25,6 +25,8 @@ import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { ModalBackdrop, modalSurfaceColors } from '@/components/ModalBackdrop';
 import { SwipeSetlistCard } from '@/components/SwipeSetlistCard';
 import { SwipeSongCard } from '@/components/SwipeSongCard';
+import { copySongToBand, fetchSongsSharedWithBand } from '@/api/songs';
+import { hasChart } from '@/subeato/songChart';
 import {
   archiveSetlist,
   createBandSetlist,
@@ -118,6 +120,24 @@ export default function SetlistsIndexScreen() {
         : ['anon', 'suggestions'],
     queryFn: () => fetchBandSongSuggestions(activeBandId!),
     enabled: Boolean(userId && activeBandId),
+  });
+
+  // Personal songs bandmates shared with this band (SuBeato charts)
+  const { data: sharedSongs = [] } = useQuery({
+    queryKey:
+      userId && activeBandId ? queryKeys.bandSharedSongs(userId, activeBandId) : ['anon', 'shared-songs'],
+    queryFn: () => fetchSongsSharedWithBand(activeBandId!),
+    enabled: Boolean(userId && activeBandId),
+  });
+
+  const copySongMutation = useMutation({
+    mutationFn: (songId: string) => copySongToBand(songId, activeBandId!),
+    onSuccess: () => {
+      if (userId && activeBandId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.bandSongs(userId, activeBandId) });
+      }
+    },
+    onError: (err: Error) => Alert.alert(tr('Could not add song', 'Pesma nije dodata'), err.message),
   });
 
   const suggestSongMutation = useMutation({
@@ -587,10 +607,25 @@ export default function SetlistsIndexScreen() {
             </Text>
           ) : null}
 
-          {tab === 'songs' && isAdmin && songs.length > 0 ? (
-            <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', marginTop: -4 }}>
-              Swipe right to edit • Swipe left to delete
-            </Text>
+          {tab === 'songs' ? (
+            <View style={[styles.rowBetween, { marginTop: -4 }]}>
+              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600', flex: 1 }}>
+                {isAdmin && songs.length > 0 ? 'Swipe right to edit • Swipe left to delete' : ''}
+              </Text>
+              <Pressable
+                onPress={() => router.push('/songs' as never)}
+                style={{
+                  backgroundColor: colors.brandVioletSubtle,
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                }}
+              >
+                <Text style={{ color: primitives.violet300, fontSize: 12, fontWeight: '700' }}>
+                  ♪ {tr('My songs', 'Moje pesme')}
+                </Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {/* Member Song Suggestion Form */}
@@ -1057,6 +1092,12 @@ export default function SetlistsIndexScreen() {
                           numberOfLines={1}
                         >
                           {song.title}
+                          {song.source_song_id ? (
+                            <Text style={{ color: colors.textMuted, fontWeight: '600' }}>
+                              {' · '}
+                              {activeBand.band.name}
+                            </Text>
+                          ) : null}
                         </Text>
                         {song.musical_key ? (
                           <View style={[styles.keyBadge, { backgroundColor: primitives.yellow900 }]}>
@@ -1078,6 +1119,21 @@ export default function SetlistsIndexScreen() {
                           .filter(Boolean)
                           .join(' • ')}
                       </Text>
+
+                      {hasChart(song) || isAdmin ? (
+                        <Pressable
+                          onPress={() =>
+                            router.push(
+                              `/songs/${song.id}${hasChart(song) && !isAdmin ? '?mode=stage' : ''}` as never
+                            )
+                          }
+                          style={[styles.platformPill, { backgroundColor: primitives.yellow900, alignSelf: 'flex-start' }]}
+                        >
+                          <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '700' }}>
+                            {hasChart(song) ? tr('Chords', 'Akordi') : tr('+ Chords', '+ Akordi')}
+                          </Text>
+                        </Pressable>
+                      ) : null}
 
                       {song.reference_links && song.reference_links.length > 0 ? (
                         <View style={styles.linksRow}>
@@ -1101,6 +1157,61 @@ export default function SetlistsIndexScreen() {
                   </SwipeSongCard>
                 ))
               )}
+
+              {sharedSongs.length > 0 ? (
+                <View style={{ gap: 10, marginTop: 6 }}>
+                  <Text style={{ color: primitives.violet300, fontSize: 13, fontWeight: '700' }}>
+                    {tr('Shared by members', 'Podelili članovi')} ({sharedSongs.length})
+                  </Text>
+                  {sharedSongs.map((sh) => (
+                    <Pressable
+                      key={sh.access_id}
+                      onPress={() => router.push(`/songs/${sh.song.id}?mode=stage` as never)}
+                      style={[
+                        styles.card,
+                        { backgroundColor: colors.bgSurface, borderColor: colors.brandVioletSubtle },
+                      ]}
+                    >
+                      <View style={styles.rowBetween}>
+                        <Text
+                          style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700', flex: 1 }}
+                          numberOfLines={1}
+                        >
+                          {sh.song.title}
+                        </Text>
+                        {sh.song.musical_key ? (
+                          <View style={[styles.keyBadge, { backgroundColor: primitives.yellow900 }]}>
+                            <Text style={{ color: primitives.yellow300, fontSize: 11, fontWeight: '700' }}>
+                              {sh.song.musical_key}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={styles.rowBetween}>
+                        <Text style={{ color: colors.textMuted, fontSize: 12, flex: 1 }} numberOfLines={1}>
+                          {sh.owner_name}
+                          {hasChart(sh.song) ? ` • ${tr('chords', 'akordi')}` : ''}
+                        </Text>
+                        {sh.band_copy_id ? (
+                          <Text style={{ color: colors.statusSuccess, fontSize: 11, fontWeight: '700' }}>
+                            ✓ {tr('In band library', 'U biblioteci benda')}
+                          </Text>
+                        ) : isAdmin ? (
+                          <Pressable
+                            disabled={copySongMutation.isPending}
+                            onPress={() => copySongMutation.mutate(sh.song.id)}
+                            style={[styles.platformPill, { backgroundColor: colors.statusSuccessBg }]}
+                          >
+                            <Text style={{ color: colors.statusSuccess, fontSize: 11, fontWeight: '700' }}>
+                              + {tr('Add to band', 'Dodaj u bend')}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
               {suggestions.length > 0 ? (
                 <View style={{ gap: 10, marginTop: 6 }}>

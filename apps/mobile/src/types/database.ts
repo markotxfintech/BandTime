@@ -547,9 +547,19 @@ export interface SongReferenceLink {
   label?: string;
 }
 
+export type SongOwnershipType = 'personal' | 'band';
+
 export interface Song {
   id: string;
-  band_id: string;
+  /** NULL for personal songs. */
+  band_id: string | null;
+  ownership_type?: SongOwnershipType;
+  owner_user_id?: string | null;
+  /** Set on a band's frozen copy of a member's personal song. */
+  source_song_id?: string | null;
+  copied_at?: string | null;
+  /** SuBeato chord chart (see src/subeato/chart.ts). */
+  chart?: unknown;
   title: string;
   rehearsal_status: SongRehearsalStatus;
   artist: string | null;
@@ -564,6 +574,7 @@ export interface Song {
   chord_sheet: string | null;
   reference_links: SongReferenceLink[];
   created_at: string;
+  updated_at?: string;
 }
 
 export interface Setlist {

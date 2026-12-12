@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { fetchSetlistDetail } from '@/api/phase4';
+import { hasChart } from '@/subeato/songChart';
 import { buildSetlistPdfHtml, formatDurationSeconds, getStageWindow } from '@/lib/repertoire';
 import { en } from '@/i18n/en';
 import { primitives, radii } from '@/theme/tokens';
@@ -109,6 +110,16 @@ export default function LiveStageModeScreen() {
               {songItems.length}
             </Text>
           </View>
+          {stage.current?.song && hasChart(stage.current.song) ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push(`/songs/${stage.current!.song!.id}?mode=stage` as never)}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 4 }}
+              style={[styles.pdfBadge, { backgroundColor: primitives.yellow500 }]}
+            >
+              <Text style={[styles.pdfBadgeText, { color: primitives.neutral950 }]}>Chords</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={handleExportPdf}
